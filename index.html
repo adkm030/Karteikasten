@@ -29,6 +29,38 @@ button{cursor:pointer}
 .wrap{max-width:1160px;margin:0 auto;padding:0 max(16px,4vw)}
 .load{padding:18vh 16px;text-align:center;color:var(--soft)}
 
+/* Skizzen */
+.skizze{display:block;width:100%;max-width:520px;height:auto;margin:20px auto 0;font-family:Figtree,system-ui,sans-serif}
+.skizze line,.skizze path,.skizze rect,.skizze circle{stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
+.skizze .c1{stroke:var(--accent)}.skizze .c2{stroke:#b3261e}
+.skizze .fein{stroke-width:1;stroke-opacity:.6}
+.skizze marker path{stroke:none;fill:var(--ink)}.skizze marker.c1 path{fill:var(--accent)}.skizze marker.c2 path{fill:#b3261e}
+.skizze text{font-size:12.5px;fill:var(--ink);stroke:none}
+.skizze text.c1{fill:var(--accent);stroke:none}.skizze text.c2{fill:#b3261e;stroke:none}
+.skizze .m1{text-anchor:middle}.skizze .m2{text-anchor:end}.skizze .fett{font-weight:700}.skizze .klein{font-size:11.5px}
+.zeichne{margin-top:14px;font-size:17px;color:var(--soft)}
+details>summary{cursor:pointer}
+
+/* Schwächen */
+.schwach{background:#f4effc;padding:20px 0}
+.schwach .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.schwach h2{font-size:21px}.schwach p{margin-top:4px}
+.schwach .btn{text-decoration:none;display:inline-flex;align-items:center}
+.sw-zwei{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:32px clamp(24px,5vw,64px);align-items:start;margin-top:26px}
+.sw-zwei h2{font-size:22px}.sw-zwei>div>h2{min-height:44px;display:flex;align-items:center}
+.sw-zwei .kopf{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+.wackel{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:10px}
+.wackel li{background:var(--c);border-radius:14px}
+.wackel summary{padding:12px 16px;list-style:none;display:grid;gap:4px}
+.wackel summary::-webkit-details-marker{display:none}
+.wackel b{font-weight:600}.wackel small{font-size:14px;display:flex;align-items:center;gap:7px}
+.wackel details>p,.wackel details>.skizze{padding:0 16px 14px}
+.wackel details>.skizze{background:#ffffffb0;border-radius:12px;padding:12px;margin:0 auto 14px;width:calc(100% - 32px)}
+.wkap{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:18px}
+.wkap li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.wkap span{font-weight:600}.wkap .bar,.wkap small{grid-column:1/-1}.wkap small{font-size:14px;color:var(--soft)}
+.wkap .bar i{background:var(--rose)}
+
 /* Kopf */
 #top{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:max(10px,env(safe-area-inset-top,0px)) max(16px,4vw,calc((100vw - 1160px)/2 + 4vw)) 10px;background:var(--lila);--claude-color:var(--ink)}
 .brand{font-size:21px;text-decoration:none;padding:8px 0}
@@ -272,7 +304,7 @@ dialog fieldset .feld{min-height:76px}
   nav{margin:0 -6px;width:calc(100% + 12px);order:3;justify-content:space-between}
   nav a{padding:10px}
   .fach{margin-left:auto}
-  .hero .wrap{grid-template-columns:minmax(0,1fr)}
+  .hero .wrap,.sw-zwei{grid-template-columns:minmax(0,1fr)}
   .btn.gross{width:100%}
   .kaps{grid-template-columns:minmax(0,1fr)}
   .kasten{padding-bottom:210px}
@@ -450,7 +482,7 @@ const K = (() => {
   // drei falsche Antworten: gleiches Kapitel zuerst, ähnliche Länge, aber nichts, was inhaltlich auch stimmen könnte
   function wrong(card, all, rnd = Math.random) {
     const picked = [];
-    const cand = all.filter(c => c.id !== card.id && overlap(c.a, card.a) < TOO_CLOSE && overlap(c.q, card.q) < 0.5)
+    const cand = all.filter(c => c.id !== card.id && !c.b?.z && overlap(c.a, card.a) < TOO_CLOSE && overlap(c.q, card.q) < 0.5)
       .map(c => ({ c, v: (c.kap === card.kap ? 2 : 0) - Math.abs(Math.log(c.a.length / card.a.length)) + rnd() * 0.9 }))
       .sort((x, y) => y.v - x.v);
     for (const { c } of cand) { if (picked.length < 3 && !picked.some(p => p.a === c.a)) picked.push(c); }
@@ -605,12 +637,50 @@ const K = (() => {
     const id = v => typeof v === 'string' && /^[\w-]{1,80}$/.test(v), str = v => typeof v === 'string' ? v : '', num = v => Number.isFinite(v) ? v : 0;
     const faecher = d.faecher.filter(f => id(f?.id) && str(f.name)).map(f => ({ id: f.id, name: f.name, exam: /^\d{4}-\d\d-\d\d$/.test(f.exam) ? f.exam : '', o: num(f.o), ...(exams(f.klausuren) ? { klausuren: exams(f.klausuren) } : {}) }));
     const kapitel = d.kapitel.filter(k => id(k?.id) && faecher.some(f => f.id === k.fach) && str(k.name)).map(k => ({ id: k.id, fach: k.fach, name: k.name, level: 'ABC'.includes(str(k.level)) ? str(k.level) : '', color: str(k.color), o: num(k.o),
-      cards: Object.fromEntries(Object.entries(k.cards || {}).filter(([i, c]) => id(i) && str(c?.q) && str(c?.a)).map(([i, c]) => [i, core({ q: c.q, a: c.a, w: Array.isArray(c.w) ? c.w.filter(str) : null }, num(c.o))])) }));
+      cards: Object.fromEntries(Object.entries(k.cards || {}).filter(([i, c]) => id(i) && str(c?.q) && str(c?.a)).map(([i, c]) => [i, core({ q: c.q, a: c.a, w: Array.isArray(c.w) ? c.w.filter(str) : null, b: bild(c.b) }, num(c.o))])) }));
     const per = Object.fromEntries(Object.entries(d.set?.perDay || {}).filter(([i, v]) => id(i) && v > 0 && v <= 200).map(([i, v]) => [i, Math.round(v)]));
     return faecher.length ? { t: Math.min(num(d.t), now), faecher, kapitel, set: { steps: d.set?.steps !== false, perDay: per, fach: str(d.set?.fach) } } : null;
   }
 
-  const core = (c, o) => ({ q: c.q, a: c.a, o, ...(c.w?.length ? { w: c.w } : {}) });   // was von einer Karte gespeichert wird
+  // --- Skizzen ---
+  // b: { w, h, z?, s: [{ e: [Element] }] }, ein Teil je aufgedecktem Punkt; z: zum Selberzeichnen
+  // Element: k box|pfeil|weg|kreis|text, x, y, x2, y2, w, h, r, p (Pfad), t (Text), a (Pfeilspitzen 0-2), m (Text: 0 links, 1 Mitte, 2 rechts), d gestrichelt, c Farbe, g fett/klein, f Füllung (-1 keine)
+  function bild(v) {
+    const ok = n => Number.isFinite(n) && Math.abs(n) <= 1000;
+    if (!v || !ok(v.w) || !ok(v.h) || v.w < 50 || v.h < 50 || !Array.isArray(v.s) || !v.s.length || v.s.length > 12) return null;
+    const el = e => { const o = { k: e.k }; for (const n of ['x', 'y', 'x2', 'y2', 'w', 'h', 'r', 'a', 'm', 'd', 'c', 'g', 'f']) if (ok(e[n])) o[n] = e[n]; if (typeof e.t === 'string') o.t = e.t.slice(0, 120); if (/^[MLC\d\s.,-]{1,400}$/.test(e.p)) o.p = e.p; return o; };
+    return { w: v.w, h: v.h, ...(v.z ? { z: 1 } : {}), s: v.s.map(t => ({ e: (Array.isArray(t?.e) ? t.e : []).slice(0, 40).filter(e => ['box', 'pfeil', 'weg', 'kreis', 'text'].includes(e?.k) && (e.k !== 'weg' || /^[MLC\d\s.,-]{1,400}$/.test(e.p))).map(el) })) };
+  }
+  const bildTeile = (b, auf, punkte) => auf >= punkte ? b.s.length : b.s.length === punkte ? auf : 0;
+  let nr = 0;
+  function skizze(v, n) {                                         // fertiges SVG mit den ersten n Teilen; Texte werden maskiert
+    const b = bild(v), m = 'sk' + ++nr; if (!b) return '';      // eigene Kennung, falls mehrere Skizzen auf einer Seite stehen
+    const es = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), z = x => x || 0;
+    const zeilen = (t, x, y, cls) => `<text class="${cls}" x="${x}" y="${y}">${t.split('\n').map((l, i) => `<tspan x="${x}" dy="${i ? 15 : 0}">${es(l)}</tspan>`).join('')}</text>`;
+    const el = e => {
+      const c = 'c' + z(e.c), st = `class="${c}${e.g < 0 ? ' fein' : ''}"${e.d ? ' stroke-dasharray="5 4"' : ''}${e.a ? ` marker-end="url(#${m}-${c})"` : ''}${e.a > 1 ? ` marker-start="url(#${m}-${c})"` : ''}`;
+      if (e.k === 'box') { const t = e.t ? e.t.split('\n').length : 0; return `<rect x="${z(e.x)}" y="${z(e.y)}" width="${z(e.w)}" height="${z(e.h)}" rx="${t ? 7 : 3}" ${st}${e.f < 0 ? ' fill="none"' : ' fill="#fff"'}/>` + (t ? zeilen(e.t, z(e.x) + z(e.w) / 2, z(e.y) + z(e.h) / 2 + 4.5 - (t - 1) * 7.5, 'm1') : ''); }
+      if (e.k === 'pfeil') return `<line x1="${z(e.x)}" y1="${z(e.y)}" x2="${z(e.x2)}" y2="${z(e.y2)}" ${st}/>`;
+      if (e.k === 'weg') return `<path d="${e.p}" fill="none" ${st}/>`;
+      if (e.k === 'kreis') return `<circle cx="${z(e.x)}" cy="${z(e.y)}" r="${z(e.r)}" ${st} fill="#E3D8F8"/>`;
+      return zeilen(e.t || '', z(e.x), z(e.y), `m${z(e.m)} ${c}${e.g > 0 ? ' fett' : e.g < 0 ? ' klein' : ''}`);
+    };
+    return `<svg class="skizze" viewBox="0 0 ${b.w} ${b.h}" role="img" aria-label="Skizze zur Karte"><defs>${[0, 1, 2].map(i => `<marker id="${m}-c${i}" class="c${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>`).join('')}</defs>${b.s.slice(0, n).map(t => '<g>' + t.e.map(el).join('') + '</g>').join('')}</svg>`;
+  }
+  // --- Schwächen ---
+  // wackelig: noch keine drei Haken und zuletzt unsicher oder schon mindestens zweimal nicht gewusst
+  function weak(cards, prog, n = 10) {
+    const st = {}, out = []; let gelernt = 0;
+    for (const c of cards) {
+      const p = prog[c.id]; if (!p?.n) continue;
+      gelernt++; const k = st[c.kap] ||= { kap: c.kap, w: 0, g: 0 }; k.g++;
+      if (p.h < 3 && (['nicht', 'wdh'].includes(status(p)) || p.x >= 2)) { k.w++; out.push(c); }
+    }
+    out.sort((a, b) => prog[b.id].x - prog[a.id].x || prog[a.id].h - prog[b.id].h);
+    return { karten: out.slice(0, n), kaps: Object.values(st).filter(k => k.w && k.g >= 3).sort((a, b) => b.w / b.g - a.w / a.g || b.w - a.w), gelernt };
+  }
+
+  const core = (c, o) => ({ q: c.q, a: c.a, o, ...(c.w?.length ? { w: c.w } : {}), ...(c.b ? { b: c.b } : {}) });   // was von einer Karte gespeichert wird
   const norm = s => s.toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
   // Blöcke -> [{name, level, color, cards:[{q,a}]}]
   function chapters(blocks) {
@@ -654,7 +724,7 @@ const K = (() => {
         const id = hit ? hit.id : newId(); used.add(id);
         st[!hit ? 'neu' : hit.a === c.a ? 'gleich' : 'geändert']++;
         if (hit?.w && hit.a !== c.a) lost++;                     // zur neuen Antwort könnten die alten Falschantworten passen
-        cards[id] = core({ q: c.q, a: c.a, w: hit?.a === c.a ? hit.w : null }, o);
+        cards[id] = core({ q: c.q, a: c.a, w: hit?.a === c.a ? hit.w : null, b: hit?.b }, o);
       });
       return { id: ex?.id || newId(), name: p.name, level: p.level === null ? '' : p.level || ex?.level || '', color: ex?.color || p.color || PALETTE[(existing.length + i) % PALETTE.length], o: ex?.o ?? existing.length + i, cards };
     });
@@ -663,7 +733,7 @@ const K = (() => {
     return { docs, missing, st, lost };
   }
 
-  return { PALETTE, EMPTY, iso, parse, add, diff, rate, status, plan, steps, short, overlap, shuffle, wrong, options, marks, standFile, cardFile, exam, score, examRate, examPoints, exams, core, groups, unzip, docxBlocks, htmlBlocks, textBlocks, chapters, merge, norm, TOO_CLOSE };
+  return { PALETTE, EMPTY, iso, parse, add, diff, rate, status, plan, steps, short, overlap, shuffle, wrong, options, marks, standFile, cardFile, exam, score, examRate, examPoints, exams, bild, bildTeile, skizze, weak, core, groups, unzip, docxBlocks, htmlBlocks, textBlocks, chapters, merge, norm, TOO_CLOSE };
 })();
 if (typeof module !== 'undefined') module.exports = K;
 </script>
@@ -857,12 +927,12 @@ function changed() {
 }
 
 // ---------- Navigation ----------
-const view = () => ({ '#karten': 'karten', '#import': 'import', '#optionen': 'optionen' })[location.hash] || 'start';
+const view = () => ({ '#schwach': 'schwach', '#karten': 'karten', '#import': 'import', '#optionen': 'optionen' })[location.hash] || 'start';
 function head() {
   const s = $('#fach'), f = fach();
   s.innerHTML = faecher.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('') + (edit ? '<option value="+">Neues Fach …</option>' : '');
   s.value = f?.id || '+'; s.parentElement.hidden = !faecher.length;
-  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + view() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + (view() === 'schwach' ? 'start' : view()) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
 }
 function route() {
   if (!ready) return;
@@ -873,7 +943,7 @@ function route() {
   document.body.style.removeProperty('--c');
   if (PWA) { if (!fach()) return appStart(); $('nav').hidden = false; }
   if (!fach() && view() !== 'import') { main.innerHTML = `<section class="seite"><div class="wrap"><h1>Dein Karteikasten ist noch leer</h1><p class="ein">Lies eine Word-Datei ein oder füge eine Tabelle mit Fragen und Antworten ein.</p><a class="btn" href="#import" style="display:inline-block;text-decoration:none">Karten einlesen</a></div></section>`; return; }
-  ({ start, karten: browse, import: importView, optionen })[view()]();
+  ({ start, schwach, karten: browse, import: importView, optionen })[view()]();
 }
 addEventListener('hashchange', () => { if (S) { merk(); S = null; } route(); scrollTo(0, 0); });
 $('#fach').onchange = e => {
@@ -894,7 +964,7 @@ function fachDialog() {
 const cell = p => { const s = K.status(p); return `<i class="z ${s === 'nicht' || s === 'wdh' ? s : s === 'neu' ? '' : 'h' + Math.min(3, p.h)}"></i>`; };
 const chosen = () => {
   const list = kaps().filter(k => !sel.size || sel.has(k.id)).flatMap(cardsOf), p = P();
-  return list.filter(c => was === 'alle' || (was === 'unsicher' ? unsure(c) : was === 'neu' ? !p[c.id]?.n : !!p[c.id]?.n));
+  return list.filter(c => was === 'alle' || (was === 'unsicher' ? unsure(c) : was === 'neu' ? !p[c.id]?.n : was === 'skizze' ? !!c.b?.z : !!p[c.id]?.n));
 };
 function start() {
   const f = fach(), ks = kaps(), list = all(), p = P(), pn = planNow(), n = pn.due.length + pn.neu.length;
@@ -916,6 +986,7 @@ function start() {
       <p class="sub">${sub}</p></div>
     <div class="stand">${rows.map(([t, cs]) => { const a = cs.filter(sitzt).length, b = cs.filter(c => p[c.id]?.n && !sitzt(c)).length; return `<div><div class="kopf"><span>${t}</span><span><b>${a}</b> von ${cs.length} sitzen</span></div><div class="bar" role="img" aria-label="${a} sitzen, ${b} in Arbeit, ${cs.length - a - b} neu"><i style="width:${100 * a / cs.length}%"></i><i style="width:${100 * b / cs.length}%"></i></div></div>`; }).join('')}</div>
   </div></section>
+  ${list.length ? schwachBand() : ''}
   <section class="kasten"><div class="wrap">
     <div class="kopf"><div><h2>Frei üben</h2><p>Tippe die Kapitel an, die du üben willst.</p></div>
       <div class="chips"><button class="chip" data-lv="*">Alle</button>${levels.map(l => `<button class="chip" data-lv="${l}">Stufe ${l}</button>`).join('')}<button class="chip" data-lv="">Auswahl aufheben</button></div></div>
@@ -923,9 +994,9 @@ function start() {
     <div class="erkl"><span>Jedes Kästchen ist eine Karte:</span><span><i class="z"></i>neu</span><span><i class="z nicht"></i>kann ich gar nicht</span><span><i class="z wdh"></i>wiederholen</span><span><i class="z h1"></i><i class="z h2"></i>ein, zwei Haken</span><span><i class="z h3"></i>drei Haken, sitzt</span></div>
   </div></section>
   <div class="start"><div class="wrap"><div class="was" id="wahl"></div>
-    <label><span class="sr">Welche Karten</span><select id="was"><option value="alle">alle Karten</option><option value="unsicher">nur unsichere</option><option value="gesehen">nur schon gelernte</option><option value="neu">nur neue</option></select></label>
+    <label><span class="sr">Welche Karten</span><select id="was"><option value="alle">alle Karten</option><option value="unsicher">nur unsichere</option><option value="gesehen">nur schon gelernte</option><option value="neu">nur neue</option>${list.some(c => c.b?.z) ? '<option value="skizze">nur Skizzen</option>' : ''}</select></label>
     <div class="modi"><button class="btn" data-m="karten">Karten</button><button class="btn" data-m="quiz">Quiz</button><button class="btn" data-m="paare">Zuordnen</button><button class="btn" data-m="klausur">Klausur</button></div></div></div>`;
-  $('#was').value = was; $('#was').onchange = e => { was = e.target.value; wahl(); };
+  $('#was').value = was; if (!$('#was').value) { was = 'alle'; $('#was').value = was; } $('#was').onchange = e => { was = e.target.value; wahl(); };
   $('#kl-weiter')?.addEventListener('click', () => { S = alt; if (S.rest !== null && S.phase !== 'pruefen') S.endAt = Date.now() + S.rest; note(''); route(); scrollTo(0, 0); });
   $('#kl-weg')?.addEventListener('click', e => { const b = e.target; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Wirklich verwerfen?'; return; } store.set(KL, null); start(); });
   $('#go')?.addEventListener('click', () => begin('karten', [...pn.due, ...pn.neu], true));
@@ -935,15 +1006,33 @@ function start() {
   main.querySelectorAll('[data-m]').forEach(b => b.onclick = () => b.dataset.m === 'klausur' ? klausurDialog(chosen()) : begin(b.dataset.m, chosen(), false));
   wahl();
 }
+// ---------- Schwächen ----------
+function schwachBand() {
+  const w = K.weak(all(), P()), k = w.kaps[0], n = w.karten.length;
+  const t = !w.gelernt ? 'Sobald du die ersten Karten gelernt hast, siehst du hier, welche noch wackeln.' : !n ? 'Gerade wackelt keine Karte. Weiter so.'
+    : `${n === 10 ? 'Zehn Karten wackeln' : n === 1 ? 'Eine Karte wackelt' : n + ' Karten wackeln'} noch.${k ? ` Am wackeligsten ist „${esc(split(kapOf(k.kap).name).t)}“.` : ''}`;
+  return `<section class="schwach"><div class="wrap"><div><h2>Deine Schwächen</h2><p>${t}</p></div>${n ? '<a class="btn" href="#schwach">Schwächen ansehen</a>' : ''}</div></section>`;
+}
+function schwach() {
+  const w = K.weak(all(), P()), p = P(), n = w.karten.length;
+  main.innerHTML = `<section class="seite"><div class="wrap"><h1>Deine Schwächen</h1>${n ? `<p class="ein">Hier stehen Karten, die noch keine drei Haken haben und bei denen du zuletzt unsicher warst oder schon mindestens zweimal danebenlagst.</p>
+    <div class="sw-zwei"><div><div class="kopf"><h2>${n === 1 ? 'Diese Karte' : `Diese ${n} Karten`} zuerst</h2><button class="btn" id="sw-los">${karten(n)} üben</button></div>
+      <ol class="wackel">${w.karten.map(c => { const x = p[c.id].x || 0; return `<li style="--c:${col(kapOf(c.kap).color)}"><details><summary><b>${esc(c.q)}</b><small>${cell(p[c.id])}${x ? `${x}-mal nicht sicher` : 'im Quiz verwechselt'} · ${esc(split(kapOf(c.kap).name).t)}</small></summary><p>${esc(c.a).replace(/\n/g, '<br>')}</p>${c.b ? K.skizze(c.b, 99) : ''}</details></li>`; }).join('')}</ol></div>
+    <div><h2>Wackelige Kapitel</h2>${w.kaps.length ? `<ul class="wkap">${w.kaps.slice(0, 5).map(k => { const s = split(kapOf(k.kap).name); return `<li><span>${esc(s.t)}</span><button class="link" data-wk="${esc(k.kap)}" aria-label="${esc(s.t)} üben">üben</button><div class="bar" aria-hidden="true"><i style="width:${100 * k.w / k.g}%"></i></div><small>${k.w} von ${k.g} gelernten Karten wackeln</small></li>`; }).join('')}</ul>` : '<p>Ein Kapitel erscheint hier, sobald du mindestens drei seiner Karten gelernt hast.</p>'}</div></div>`
+    : `<p class="ein">${w.gelernt ? 'Gerade wackelt keine Karte. Weiter so.' : 'Hier stehen bald die Karten und Kapitel, die noch wackeln. Dafür musst du erst ein paar Karten lernen.'}</p><a class="btn" href="#start" style="display:inline-block;text-decoration:none">Zur Übersicht</a>`}</div></section>`;
+  $('#sw-los')?.addEventListener('click', () => begin('karten', w.karten, false));
+  main.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => begin('karten', cardsOf(kapOf(b.dataset.wk)).filter(c => p[c.id]?.n && p[c.id].h < 3), false));
+}
 function wahl() {
   main.querySelectorAll('.kap').forEach(b => b.setAttribute('aria-pressed', sel.has(b.dataset.k)));
-  const n = chosen().length, ks = kaps();
+  const list = chosen(), n = list.length, text = list.filter(c => !c.b?.z).length, ks = kaps();
   $('#wahl').innerHTML = `<b>${!sel.size || sel.size === ks.length ? 'Alle Kapitel' : sel.size === 1 ? esc(split(kapOf([...sel][0]).name).t) : sel.size + ' Kapitel'}</b>${karten(n)}`;
-  main.querySelectorAll('[data-m]').forEach(b => b.disabled = n < (b.dataset.m === 'paare' ? 4 : 1) && !(b.dataset.m === 'klausur' && klausuren().length));
+  main.querySelectorAll('[data-m]').forEach(b => b.disabled = (b.dataset.m === 'karten' || b.dataset.m === 'klausur' ? n : text) < (b.dataset.m === 'paare' ? 4 : 1) && !(b.dataset.m === 'klausur' && klausuren().length));
 }
 
 // ---------- Lernrunde ----------
 function begin(mode, cards, isPlan) {
+  if (mode === 'quiz' || mode === 'paare') cards = cards.filter(c => !c.b?.z);   // Zeichnen lässt sich nicht ankreuzen
   if (!cards.length) return;
   const pool = cards.map(c => c.id);
   S = { mode, pool, plan: isPlan, i: 0, res: {}, miss: [], hist: [], fach: fach().id };
@@ -976,8 +1065,8 @@ function drawCard() {
   tint(k);
   const p = P()[c.id], h = p?.h || 0;
   main.innerHTML = `<section class="lern">${leiste(S.done, S.total, S.hist.length > 0)}${kapn(k)}
-    <div class="stapel"><article class="karte"><h1 tabindex="-1" id="q">${esc(c.q)}</h1>
-      ${rev ? `<ol class="steps" aria-live="polite">${st.map((s, i) => i < rev ? `<li class="${i === rev - 1 || one ? 'neu' : ''}"><span class="m">${s.n || ICON.ok}</span><span>${esc(s.t)}</span></li>` : '<li class="zu" aria-hidden="true"><span class="m"></span><i></i></li>').join('')}</ol>` : ''}</article></div>
+    <div class="stapel"><article class="karte"><h1 tabindex="-1" id="q">${esc(c.q)}</h1>${c.b?.z && !rev ? '<p class="zeichne">Nimm ein Blatt und zeichne zuerst selbst. Deck dann Schritt für Schritt auf und vergleiche.</p>' : ''}
+      ${rev ? bildVon(c, rev, st.length) : ''}${rev ? `<ol class="steps" aria-live="polite">${st.map((s, i) => i < rev ? `<li class="${i === rev - 1 || one ? 'neu' : ''}"><span class="m">${s.n || ICON.ok}</span><span>${esc(s.t)}</span></li>` : '<li class="zu" aria-hidden="true"><span class="m"></span><i></i></li>').join('')}</ol>` : ''}</article></div>
     <div class="unten">${open ? `<div class="note"><button class="n" data-r="n">Kann ich gar nicht<small>kommt gleich wieder</small></button><button class="w" data-r="w">Wiederholen<small>kommt später nochmal</small></button><button class="k" data-r="k">Kann ich<small>${hakenText(p)}</small></button></div>`
       : `<button class="btn gross" id="auf">${rev ? `Nächster Punkt (noch ${st.length - rev})` : st.length > 1 && !one ? `Aufdecken (${st.length} Punkte)` : 'Antwort aufdecken'}</button>${st.length > 1 && !one ? '<button class="link" id="ganz">Ganze Antwort zeigen</button>' : ''}`}
       <p class="tasten">${open ? 'Tasten: 1 gar nicht, 2 wiederholen, 3 kann ich' : 'Leertaste deckt auf'}</p></div></section>`;
@@ -987,6 +1076,7 @@ function drawCard() {
   $('#undo').onclick = undo;
   $('#q').focus({ preventScroll: true });
 }
+const bildVon = (c, auf, punkte) => { const n = c.b ? K.bildTeile(c.b, auf, punkte) : 0; return n ? K.skizze(c.b, n) : ''; };
 function hakenText(p) {
   const t = today(); if (p?.m === t) return 'morgen gleich nochmal';
   if (p?.lh === t) return 'Haken für heute schon da';
@@ -1008,7 +1098,7 @@ function undo() {
   saveStand(h.id, h.before || K.EMPTY); S.q = h.q; S.done = h.done; S.res[h.id] = h.res; S.end = false;
   S.rev = 99; const c = card(h.id); S.rev = K.steps(c.a, c.q).length; draw();
 }
-function flag(id) { const p = P()[id]; if (p?.n) saveStand(id, { ...p, s: 'w', d: today() }); if (!S.miss.includes(id)) S.miss.push(id); }
+function flag(id) { const p = P()[id]; if (p?.n) saveStand(id, { ...p, s: 'w', d: today(), x: (p.x || 0) + (S.miss.includes(id) ? 0 : 1) }); if (!S.miss.includes(id)) S.miss.push(id); }
 
 function drawQuiz() {
   const c = card(S.q[S.i]), k = kapOf(c.kap), o = S.opts[S.i], pick = o[S.pick], right = o.find(x => x.ok), bad = pick && !pick.ok; tint(k);
@@ -1153,7 +1243,7 @@ function drawPruefen() {
     <div class="stapel"><article class="karte ${S.alt ? 'lang' : ''}">${S.alt ? `<p class="aufg"><b>${f.nr}</b> ${esc(f.t)}</p>` : ''}<h1 tabindex="-1" id="q">${esc(f.q)}</h1>
       <div class="meine"><h2>Deine Antwort</h2><p>${a ? esc(a) : !S.da[id] && !S.alt ? 'Zu dieser Frage bist du nicht mehr gekommen.' : 'Hier steht nichts. Vergleiche mit deinem Blatt.'}</p></div>
       <h2 class="muster">Tippe an, was du hattest</h2>
-      ${f.gr.map(g => `${g.t ? `<h3>${esc(g.t)}</h3>` : ''}<div class="punkte">${g.st.map(s => { const i = n++; return `<button data-p="${i}" id="p-${i}" aria-pressed="${got[i]}"><span class="m">${ICON.ok}</span><span>${esc(s)}</span></button>`; }).join('')}</div>`).join('')}
+      ${f.gr.map(g => `${g.t ? `<h3>${esc(g.t)}</h3>` : ''}${g.id && card(g.id).b ? K.skizze(card(g.id).b, 99) : ''}<div class="punkte">${g.st.map(s => { const i = n++; return `<button data-p="${i}" id="p-${i}" aria-pressed="${got[i]}"><span class="m">${ICON.ok}</span><span>${esc(s)}</span></button>`; }).join('')}</div>`).join('')}
       ${S.alt ? '<div class="selbst"><button id="wen" aria-label="Weniger Punkte">−</button><p role="status"><b id="sum"></b><span id="woher"></span></p><button id="mehr" aria-label="Mehr Punkte">+</button></div>' : ''}</article></div>
     <div class="unten"><div class="paarweg">${S.i ? '<button class="btn leise gross" id="zur">Zurück</button>' : ''}<button class="btn gross" id="next">${last ? 'Ergebnis zeigen' : 'Nächste Frage'}</button></div></div></section>`;
   const summ = () => { if (!S.alt) return; const w = wert(id); $('#sum').textContent = vonPkt(w.got, w.max); $('#woher').textContent = S.own[id] === undefined ? 'anteilig berechnet' : 'von dir angepasst'; $('#wen').disabled = w.got <= 0; $('#mehr').disabled = w.got >= w.max; };
@@ -1171,7 +1261,7 @@ function lueckenKarten() {                                        // Karten, von
 function fertig() {
   store.set(KL, null); S.end = true; const heute = today();
   if (S.alt) for (const [id, ganz] of Object.entries(lueckenKarten())) {   // breite Aufgaben: ganze Karte gibt einen Haken, Lücken kommen morgen wieder, Ungelerntes bleibt neu
-    const p = P()[id]; if (ganz) saveStand(id, K.rate(p || null, 'k', heute, fach().exam)); else if (p?.n) saveStand(id, { ...p, s: 'w', d: K.add(heute, 1) });
+    const p = P()[id]; if (ganz) saveStand(id, K.rate(p || null, 'k', heute, fach().exam)); else if (p?.n) saveStand(id, { ...p, s: 'w', d: K.add(heute, 1), x: (p.x || 0) + 1 });
   } else for (const id of S.q) { const w = wert(id); if (S.da[id] || w.got) saveStand(id, K.rate(P()[id] || null, K.examRate(w.got, w.max), heute, fach().exam)); }
   draw(); scrollTo(0, 0);
 }
@@ -1242,7 +1332,7 @@ function liste() {
   const t = find.t.trim().toLowerCase(), p = P(), T = { neu: 'neu', nicht: 'kann ich gar nicht', wdh: 'wiederholen', weg: 'auf dem Weg', sitzt: 'sitzt' };
   const h = kaps().filter(k => !find.k || k.id === find.k).map(k => {
     const cs = cardsOf(k).filter(c => !t || (c.q + ' ' + c.a).toLowerCase().includes(t)); if (!cs.length && (t || !edit)) return '';
-    return `<section class="gruppe" style="--c:${col(k.color)}"><h2>${esc(k.name)}<small>${k.level ? 'Stufe ' + esc(k.level) + ' · ' : ''}${karten(cs.length)}</small></h2><ul>${cs.map(c => `<li><span title="${T[K.status(p[c.id])]}">${cell(p[c.id])}<span class="sr">${T[K.status(p[c.id])]}</span></span><b>${esc(c.q)}</b><div class="a"><p>${esc(c.a).replace(/\n/g, '<br>')}</p>${find.w ? c.w ? `<ul class="falsch-l" aria-label="Falsche Antworten im Quiz">${c.w.map(t => `<li>${ICON.x}<span>${esc(t)}</span></li>`).join('')}</ul>` : '<p class="hilfe">Falsche Antworten kommen von anderen Karten.</p>' : ''}</div>${edit ? `<button class="link" data-e="${esc(c.id)}" aria-label="Bearbeiten: ${esc(c.q)}">Bearbeiten</button>` : ''}</li>`).join('')}</ul></section>`;
+    return `<section class="gruppe" style="--c:${col(k.color)}"><h2>${esc(k.name)}<small>${k.level ? 'Stufe ' + esc(k.level) + ' · ' : ''}${karten(cs.length)}</small></h2><ul>${cs.map(c => `<li><span title="${T[K.status(p[c.id])]}">${cell(p[c.id])}<span class="sr">${T[K.status(p[c.id])]}</span></span><b>${esc(c.q)}</b><div class="a"><p>${esc(c.a).replace(/\n/g, '<br>')}</p>${c.b ? `<details><summary>Skizze ansehen</summary>${K.skizze(c.b, 99)}</details>` : ''}${find.w ? c.w ? `<ul class="falsch-l" aria-label="Falsche Antworten im Quiz">${c.w.map(t => `<li>${ICON.x}<span>${esc(t)}</span></li>`).join('')}</ul>` : '<p class="hilfe">Falsche Antworten kommen von anderen Karten.</p>' : ''}</div>${edit ? `<button class="link" data-e="${esc(c.id)}" aria-label="Bearbeiten: ${esc(c.q)}">Bearbeiten</button>` : ''}</li>`).join('')}</ul></section>`;
   }).join('');
   $('#liste').innerHTML = h || `<p class="hin">Keine Karte gefunden.</p>`;
   main.querySelectorAll('[data-e]').forEach(b => b.onclick = () => cardDialog(b.dataset.e));
@@ -1265,7 +1355,7 @@ function cardDialog(id) {
     if (kid === '+') { kid = uidNew(); k = { fach: fach().id, name: $('#c-n').value.trim() || 'Neues Kapitel', level: '', color: K.PALETTE[ks.length % 12], o: ks.length, cards: {} }; }
     else k = bodyOf(kapOf(kid));
     const o = c && c.kap === kid ? c.o : Math.max(-1, ...Object.values(k.cards || {}).map(x => x.o)) + 1;
-    (k.cards ||= {})[nid] = K.core({ q, a, w: [0, 1, 2].map(i => $('#c-w' + i).value.trim()).filter(t => t && t !== a) }, o);
+    (k.cards ||= {})[nid] = K.core({ q, a, w: [0, 1, 2].map(i => $('#c-w' + i).value.trim()).filter(t => t && t !== a), b: c?.b }, o);
     if (await put('kapitel/' + kid, k) && c && c.kap !== kid) { const old = bodyOf(kapOf(c.kap)); delete old.cards[id]; await put('kapitel/' + c.kap, old); }
   };
   dlg.returnValue = ''; dlg.showModal();
