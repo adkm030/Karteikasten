@@ -159,6 +159,36 @@ mark{background:#ffffffb8;color:inherit;border-radius:4px;padding:0 3px;font-wei
 .fehler{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:14px}
 .fehler b{display:block}
 
+/* Klausur */
+.offen{background:var(--butter);padding:14px 0}
+.offen .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
+.zwei{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+dialog .hilfe{color:var(--soft);font-size:15px}
+dialog label.ck{display:flex}
+.uhr{font:600 20px/1 Gabarito,Figtree,sans-serif;font-variant-numeric:tabular-nums;background:#fff;border-radius:12px;min-width:76px;min-height:44px;display:grid;place-items:center;padding:0 10px}
+.uhr.knapp{background:var(--rose)}
+.pkt{margin-top:8px;color:var(--soft);font-weight:600}
+.antw{flex:1;display:flex;margin-top:16px}
+.antw textarea.feld{flex:1;min-height:200px;font-size:18px;resize:none;padding:14px 16px}
+.paarweg{display:flex;gap:10px}
+.paarweg .btn{flex:2 1 0;padding-inline:12px}.paarweg .leise{flex:1 1 0}
+.karte h2{font-size:18px}
+.meine{margin:18px 0 22px;padding:14px 16px;border-radius:14px;background:#f4f0fa}
+.meine p{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.punkte{display:grid;gap:10px;margin-top:10px}
+.punkte button{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start;text-align:left;hyphens:auto;border:0;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);padding:13px 16px;min-height:54px;line-height:1.4}
+.punkte .m{width:26px;height:26px;border-radius:8px;box-shadow:inset 0 0 0 2px #2b214066;display:grid;place-items:center}
+.punkte .m svg{opacity:0}
+.punkte button:hover{box-shadow:inset 0 0 0 2px var(--ink)}
+.punkte [aria-pressed=true]{background:var(--mint);box-shadow:inset 0 0 0 2px var(--ink)}
+.punkte [aria-pressed=true] .m{background:var(--ink);color:#fff;box-shadow:none}
+.punkte [aria-pressed=true] .m svg{opacity:1}
+.erg{margin:10px 0 24px;font-size:18px}
+.kerg{list-style:none;margin:12px 0 22px;padding:0;display:grid;gap:14px}
+.kerg li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px}
+.kerg .bar{grid-column:1/-1;background:#efeaf6;height:10px}
+.kerg .nr{font-weight:600;font-variant-numeric:tabular-nums}
+
 /* Karten, Import, Optionen */
 .seite{padding:clamp(22px,3.5vw,40px) 0 80px}
 .seite>.wrap>h1{font-size:clamp(30px,4.5vw,42px);margin-bottom:8px}
@@ -229,7 +259,8 @@ dialog fieldset .feld{min-height:76px}
   .kaps{grid-template-columns:minmax(0,1fr)}
   .kasten{padding-bottom:210px}
   .start .was{flex-basis:130px}
-  .modi{width:100%}.modi .btn{flex:1;padding:10px 6px}
+  .modi{width:100%;gap:6px}.modi .btn{flex:1 1 auto;padding:10px 4px;font-size:15px}
+  .leiste{gap:10px}.uhr{min-width:66px;font-size:18px}
   .suche{grid-template-columns:minmax(0,1fr)}
   .gruppe li{grid-template-columns:20px minmax(0,1fr) auto}
   .gruppe li .a{grid-column:2/-1;grid-row:2}
@@ -370,6 +401,22 @@ const K = (() => {
   }
   const TOO_CLOSE = 0.3;
   const shuffle = (a, rnd = Math.random) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // Klausur: n Fragen, reihum aus den Kapiteln gezogen, in gemischter Reihenfolge
+  function exam(cards, n, rnd = Math.random) {
+    const by = {}; for (const c of shuffle(cards, rnd)) (by[c.kap] ||= []).push(c);
+    const g = shuffle(Object.values(by), rnd), out = [];
+    while (out.length < n && g.some(x => x.length)) for (const x of g) if (x.length && out.length < n) out.push(x.pop());
+    return shuffle(out, rnd);
+  }
+  // list: [{ kap, got, max }] → Punkte gesamt und je Kapitel, das schwächste zuerst
+  function score(list) {
+    const by = {}, sum = (o, x) => { o.got += x.got; o.max += x.max; return o; }, all = { got: 0, max: 0 };
+    for (const x of list) { sum(all, x); sum(by[x.kap] ||= { kap: x.kap, got: 0, max: 0 }, x); }
+    const pct = all.max ? Math.round(100 * all.got / all.max) : 0;
+    return { ...all, pct: all.got < all.max ? Math.min(99, pct) : pct, kaps: Object.values(by).sort((a, b) => a.got / a.max - b.got / b.max) };
+  }
+  const examRate = (got, max) => got >= max ? 'k' : got ? 'w' : 'n';
 
   // drei falsche Antworten: gleiches Kapitel zuerst, ähnliche Länge, aber nichts, was inhaltlich auch stimmen könnte
   function wrong(card, all, rnd = Math.random) {
@@ -587,7 +634,7 @@ const K = (() => {
     return { docs, missing, st, lost };
   }
 
-  return { PALETTE, EMPTY, iso, parse, add, diff, rate, status, plan, steps, short, overlap, shuffle, wrong, options, marks, standFile, cardFile, core, groups, unzip, docxBlocks, htmlBlocks, textBlocks, chapters, merge, norm, TOO_CLOSE };
+  return { PALETTE, EMPTY, iso, parse, add, diff, rate, status, plan, steps, short, overlap, shuffle, wrong, options, marks, standFile, cardFile, exam, score, examRate, core, groups, unzip, docxBlocks, htmlBlocks, textBlocks, chapters, merge, norm, TOO_CLOSE };
 })();
 if (typeof module !== 'undefined') module.exports = K;
 </script>
@@ -799,7 +846,7 @@ function route() {
   if (!fach() && view() !== 'import') { main.innerHTML = `<section class="seite"><div class="wrap"><h1>Dein Karteikasten ist noch leer</h1><p class="ein">Lies eine Word-Datei ein oder füge eine Tabelle mit Fragen und Antworten ein.</p><a class="btn" href="#import" style="display:inline-block;text-decoration:none">Karten einlesen</a></div></section>`; return; }
   ({ start, karten: browse, import: importView, optionen })[view()]();
 }
-addEventListener('hashchange', () => { if (S) { S = null; } route(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { if (S) { merk(); S = null; } route(); scrollTo(0, 0); });
 $('#fach').onchange = e => {
   if (e.target.value === '+') { head(); return fachDialog(); }
   sel.clear(); find = { t: '', k: '', w: find.w }; saveSet({ fach: e.target.value }); route();
@@ -831,7 +878,9 @@ function start() {
   const sub = !list.length ? 'In diesem Fach sind noch keine Karten.' : n
     ? `Heute: ${teile}.` + (left > 0 && pn.lastNew && pn.fresh.length > pn.neu.length ? ` In diesem Tempo hast du am ${datum(pn.lastNew, { day: 'numeric', month: 'long' })} alle Karten einmal gesehen.` : '')
     : `Für heute bist du fertig. Morgen ${pn.tomorrow === 1 ? 'steht 1 Karte' : `stehen ${pn.tomorrow} Karten`} an.`;
+  const alt = altKlausur();
   main.innerHTML = `
+  ${alt ? `<section class="offen"><div class="wrap"><p><b>Du hast eine Klausur angefangen.</b> ${alt.phase === 'pruefen' ? 'Sie ist abgegeben, du musst sie nur noch prüfen.' : `Frage ${alt.i + 1} von ${alt.q.length}${alt.rest === null ? '' : `, noch ${uhr(alt.rest)} Minuten`}.`}</p><div class="row"><button class="btn" id="kl-weiter">${alt.phase === 'pruefen' ? 'Weiter prüfen' : 'Weiterschreiben'}</button><button class="btn leise" id="kl-weg">Verwerfen</button></div></div></section>` : ''}
   <section class="hero"><div class="wrap">
     <div><h1>${h1}</h1><p class="wann">${f.exam ? `Klausur am ${esc(datum(f.exam, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}` : 'Trag unter Optionen deinen Klausurtermin ein, dann plant die App deine Tage.'}</p>
       ${n ? `<button class="btn gross" id="go">Heute lernen: ${karten(n)}</button>` : pn.fresh.length ? '<button class="btn gross" id="more">10 neue Karten vorziehen</button>' : ''}
@@ -846,13 +895,15 @@ function start() {
   </div></section>
   <div class="start"><div class="wrap"><div class="was" id="wahl"></div>
     <label><span class="sr">Welche Karten</span><select id="was"><option value="alle">alle Karten</option><option value="unsicher">nur unsichere</option><option value="gesehen">nur schon gelernte</option><option value="neu">nur neue</option></select></label>
-    <div class="modi"><button class="btn" data-m="karten">Karten</button><button class="btn" data-m="quiz">Quiz</button><button class="btn" data-m="paare">Zuordnen</button></div></div></div>`;
+    <div class="modi"><button class="btn" data-m="karten">Karten</button><button class="btn" data-m="quiz">Quiz</button><button class="btn" data-m="paare">Zuordnen</button><button class="btn" data-m="klausur">Klausur</button></div></div></div>`;
   $('#was').value = was; $('#was').onchange = e => { was = e.target.value; wahl(); };
+  $('#kl-weiter')?.addEventListener('click', () => { S = alt; if (S.rest !== null && S.phase === 'schreiben') S.endAt = Date.now() + S.rest; note(''); route(); scrollTo(0, 0); });
+  $('#kl-weg')?.addEventListener('click', e => { const b = e.target; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Wirklich verwerfen?'; return; } store.set(KL, null); start(); });
   $('#go')?.addEventListener('click', () => begin('karten', [...pn.due, ...pn.neu], true));
   $('#more')?.addEventListener('click', () => begin('karten', pn.fresh.slice(0, 10), true));
   main.querySelectorAll('.kap').forEach(b => b.onclick = () => { const k = b.dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); wahl(); });
   main.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { const l = b.dataset.lv; sel = new Set(l ? ks.filter(k => l === '*' || k.level === l).map(k => k.id) : []); wahl(); });
-  main.querySelectorAll('[data-m]').forEach(b => b.onclick = () => begin(b.dataset.m, chosen(), false));
+  main.querySelectorAll('[data-m]').forEach(b => b.onclick = () => b.dataset.m === 'klausur' ? klausurDialog(chosen()) : begin(b.dataset.m, chosen(), false));
   wahl();
 }
 function wahl() {
@@ -879,7 +930,7 @@ function nextQuiz(cards) {                                        // zehn Fragen
   S.i = 0; S.pick = null; S.miss = [];
 }
 function layPairs() { S.left = K.shuffle(S.g[S.i]); S.right = K.shuffle(S.g[S.i]); S.ok = []; S.a = S.b = null; S.bad = null; }
-function quit() { S = null; route(); scrollTo(0, 0); }
+function quit() { merk(); S = null; route(); scrollTo(0, 0); }
 const card = id => all().find(c => c.id === id);
 const tint = k => document.body.style.setProperty('--c', col(k?.color));
 const leiste = (done, total, undo) => `<div class="leiste"><button id="quit" aria-label="Runde beenden">${ICON.x}</button><div class="bar"><i style="width:${100 * done / total}%"></i></div><span class="nr">${done} / ${total}</span>${undo === undefined ? '' : `<button id="undo" aria-label="Letzte Bewertung zurücknehmen" ${undo ? '' : 'disabled'}>${ICON.back}</button>`}</div>`;
@@ -887,7 +938,7 @@ const kapn = k => { const s = split(k.name); return `<p class="kapn">${esc([s.nr
 
 function draw() {
   if (S.end) return ende();
-  ({ karten: drawCard, quiz: drawQuiz, paare: drawPairs })[S.mode]();
+  ({ karten: drawCard, quiz: drawQuiz, paare: drawPairs, klausur: S.phase === 'pruefen' ? drawPruefen : drawSchreiben })[S.mode]();
   $('#quit').onclick = quit;
 }
 function drawCard() {
@@ -962,10 +1013,91 @@ function pair(side, id) {
   draw(); (S.ok.length === 4 ? $('#next') : document.getElementById(side + '-' + id))?.focus({ preventScroll: true });
 }
 
+// ---------- Klausur ----------
+// S.phase 'schreiben' → 'pruefen' → S.end. Der Entwurf liegt im Browser, falls das Handy die App zwischendurch schließt.
+const KL = 'kk-klausur';
+const uhr = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const punkte = id => { const c = card(id); return K.steps(c.a, c.q); };
+const rest = () => S.endAt ? Math.max(0, S.endAt - Date.now()) : S.rest;
+function merk() { if (S?.mode === 'klausur' && !S.end) store.set(KL, { ...S, rest: rest(), endAt: null }); }
+function altKlausur() {
+  const k = store.get(KL), ids = new Set(all().map(c => c.id));
+  return k?.mode === 'klausur' && k.fach === fach()?.id && k.q?.length && k.q.every(id => ids.has(id)) ? k : null;
+}
+function klausurDialog(cards) {
+  const p = P(), gel = cards.filter(c => p[c.id]?.n), misch = gel.length > 0 && gel.length < cards.length, pool = () => $('#kl-gel')?.checked ? gel : cards;
+  dlg.innerHTML = `<form method="dialog"><h2>Klausur üben</h2><p>Schreib deine Antworten selbst, hier oder auf Papier. Danach siehst du die Musterantworten und hakst ab, was du hattest.</p>
+    ${misch ? `<label class="ck"><input type="checkbox" id="kl-gel" ${gel.length >= 5 ? 'checked' : ''}><span>Nur Karten, die ich schon gelernt habe (${gel.length} von ${cards.length})</span></label>` : ''}
+    <div class="zwei"><label>Fragen<select class="feld" id="kl-n"></select></label><label>Minuten<input class="feld" id="kl-min" type="number" min="1" max="300" inputmode="numeric" placeholder="ohne Zeit"></label></div>
+    <p class="hilfe">Die Fragen verteilen sich gleichmäßig auf deine Kapitel. Lass die Minuten leer, wenn du ohne Uhr üben willst.${altKlausur() ? ' Deine angefangene Klausur wird dabei ersetzt.' : ''}</p>
+    <div class="row"><button class="btn" value="ok">Klausur starten</button><button class="btn leise" value="" formnovalidate>Abbrechen</button></div></form>`;
+  const n = $('#kl-n'), min = $('#kl-min'); let selbst = false;
+  const zeit = () => { if (!selbst) min.value = n.value * 2; };
+  const fuell = () => { const m = pool().length, o = [5, 10, 20, 30].filter(x => x < m); if (m <= 30) o.push(m); const v = +n.value || 10; n.innerHTML = o.map(x => `<option>${x}</option>`).join(''); n.value = o.includes(v) ? v : o[o.length - 1]; zeit(); };
+  fuell(); n.onchange = zeit; min.oninput = () => { selbst = true; }; $('#kl-gel')?.addEventListener('change', fuell);
+  dlg.onclose = () => { if (dlg.returnValue === 'ok') klausur(pool().map(c => c.id), +n.value, +min.value || 0); };
+  dlg.returnValue = ''; dlg.showModal();
+}
+function klausur(pool, n, min) {
+  const q = K.exam(pool.map(card).filter(Boolean), n).map(c => c.id); if (!q.length) return;
+  S = { mode: 'klausur', phase: 'schreiben', pool, n, min, q, i: 0, seen: 0, ans: {}, pts: {}, um: false, fach: fach().id, rest: min ? min * 60000 : null, endAt: min ? Date.now() + min * 60000 : null };
+  note(''); merk(); route(); scrollTo(0, 0);
+}
+function drawSchreiben() {
+  const id = S.q[S.i], c = card(id), n = punkte(id).length, last = S.i + 1 === S.q.length; S.seen = Math.max(S.seen, S.i); tint({ color: '#E3D8F8' });
+  main.innerHTML = `<section class="lern">${leiste(S.i + 1, S.q.length)}
+    <div class="stapel"><article class="karte"><h1 tabindex="-1" id="q">${esc(c.q)}</h1><p class="pkt">${pl(n, 'Punkt', 'Punkte')}</p>
+      <label class="antw"><span class="sr">Deine Antwort</span><textarea class="feld" id="antwort" maxlength="4000" placeholder="Deine Antwort. Schreibst du auf Papier, lass das Feld leer."></textarea></label></article></div>
+    <div class="unten"><div class="paarweg">${S.i ? '<button class="btn leise gross" id="zur">Zurück</button>' : ''}<button class="btn gross" id="${last ? 'ab' : 'next'}">${last ? 'Abgeben' : 'Nächste Frage'}</button></div>${last ? '' : '<button class="link" id="ab">Jetzt schon abgeben</button>'}</div></section>`;
+  if (S.endAt) { main.querySelector('.nr').insertAdjacentHTML('afterend', '<span class="uhr" id="uhr" role="timer" aria-label="Restzeit"></span>'); tick(); }
+  const t = $('#antwort'); t.value = S.ans[id] || ''; t.oninput = () => { S.ans[id] = t.value; merk(); };
+  const geh = d => { S.i += d; merk(); draw(); scrollTo(0, 0); };
+  $('#zur')?.addEventListener('click', () => geh(-1)); $('#next')?.addEventListener('click', () => geh(1));
+  $('#ab').onclick = e => { const b = e.target, leer = S.q.filter(x => !S.ans[x]?.trim()).length; if (leer && !b.dataset.s) { b.dataset.s = 1; b.textContent = `Trotzdem abgeben (${leer} leer)`; return; } abgeben(); };
+  (matchMedia('(hover:hover)').matches ? t : $('#q')).focus({ preventScroll: true });
+}
+function abgeben(um = false) {
+  S.rest = rest(); S.endAt = null; S.um = um; S.phase = 'pruefen'; S.i = 0; merk(); draw(); scrollTo(0, 0);
+}
+function tick() {
+  if (S?.mode !== 'klausur' || S.phase !== 'schreiben' || !S.endAt) return;
+  const r = rest(), u = $('#uhr'); if (!r) return abgeben(true);
+  if (u) { u.textContent = uhr(r); u.classList.toggle('knapp', r < Math.max(60000, S.min * 6000)); }
+  if (Math.ceil(r / 1000) % 5 === 0) merk();
+}
+setInterval(tick, 1000);
+addEventListener('pagehide', merk);
+document.addEventListener('visibilitychange', () => document.hidden ? merk() : tick());
+function drawPruefen() {
+  const id = S.q[S.i], c = card(id), k = kapOf(c.kap), st = punkte(id), got = S.pts[id] = S.pts[id]?.length === st.length ? S.pts[id] : st.map(() => false), a = S.ans[id]?.trim(), last = S.i + 1 === S.q.length; tint(k);
+  main.innerHTML = `<section class="lern">${leiste(S.i + 1, S.q.length)}${S.um && !S.i ? '<p class="hin" role="status">Die Zeit ist um. Jetzt prüfst du deine Antworten.</p>' : ''}${kapn(k)}
+    <div class="stapel"><article class="karte"><h1 tabindex="-1" id="q">${esc(c.q)}</h1>
+      <div class="meine"><h2>Deine Antwort</h2><p>${a ? esc(a) : S.i > S.seen ? 'Zu dieser Frage bist du nicht mehr gekommen.' : 'Hier steht nichts. Vergleiche mit deinem Blatt.'}</p></div>
+      <h2 class="muster">Tippe an, was du hattest</h2>
+      <div class="punkte">${st.map((s, i) => `<button data-p="${i}" id="p-${i}" aria-pressed="${got[i]}"><span class="m">${ICON.ok}</span><span>${esc(s.t)}</span></button>`).join('')}</div></article></div>
+    <div class="unten"><div class="paarweg">${S.i ? '<button class="btn leise gross" id="zur">Zurück</button>' : ''}<button class="btn gross" id="next">${last ? 'Ergebnis zeigen' : 'Nächste Frage'}</button></div></div></section>`;
+  main.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const i = +b.dataset.p; got[i] = !got[i]; b.setAttribute('aria-pressed', got[i]); merk(); });
+  $('#zur')?.addEventListener('click', () => { S.i--; merk(); draw(); scrollTo(0, 0); });
+  $('#next').onclick = () => { if (last) return fertig(); S.i++; merk(); draw(); scrollTo(0, 0); };
+  $('#q').focus({ preventScroll: true });
+}
+const wert = id => { const max = punkte(id).length, got = (S.pts[id] || []).filter(Boolean).length; return { id, kap: card(id).kap, got, max }; };
+function fertig() {                                               // frei formuliert zählt wie bei den Karteikarten; nicht erreichte Fragen ändern nichts
+  store.set(KL, null); S.end = true;
+  S.q.forEach((id, i) => { const w = wert(id); if (i <= S.seen || w.got) saveStand(id, K.rate(P()[id] || null, K.examRate(w.got, w.max), today(), fach().exam)); });
+  draw(); scrollTo(0, 0);
+}
+
 function ende() {
   tint({ color: '#E3D8F8' });
   let body = '', again = [];
-  if (S.mode === 'karten') {
+  if (S.mode === 'klausur') {
+    const r = K.score(S.q.map(wert)), offen = S.q.length - 1 - S.seen, zeit = S.min ? Math.max(1, Math.round((S.min * 60000 - S.rest) / 60000)) : 0;
+    again = S.q.filter(id => { const w = wert(id); return w.got < w.max; });
+    body = `<h1>${r.got} von ${r.max} Punkten</h1><p class="erg">Das sind ${r.pct} %${zeit ? `, geschrieben in ${zeit} von ${pl(S.min, 'Minute', 'Minuten')}` : ''}.${offen > 0 ? ` Zu ${pl(offen, 'Frage', 'Fragen')} bist du nicht mehr gekommen.` : ''}</p>
+      <h2>So lief es in den Kapiteln</h2><ul class="kerg">${r.kaps.map(x => `<li><span>${esc(split(kapOf(x.kap).name).t)}</span><span class="nr">${x.got} von ${x.max}</span><div class="bar" aria-hidden="true"><i style="width:${100 * x.got / x.max}%"></i></div></li>`).join('')}</ul>
+      <p>Volle Punktzahl zählt für deinen Lernstand wie „Kann ich“, ein Teil wie „Wiederholen“, null Punkte wie „Kann ich gar nicht“.</p>`;
+  } else if (S.mode === 'karten') {
     const v = Object.values(S.res), n = r => v.filter(x => x === r).length, pn = planNow();
     again = Object.keys(S.res).filter(id => S.res[id] !== 'k');
     body = `<h1>${karten(S.total)} geschafft</h1><div class="ergebnis"><div style="background:var(--mint)"><b>${n('k')}</b>gleich gekonnt</div><div style="background:var(--butter)"><b>${n('w')}</b>wiederholt</div><div style="background:var(--rose)"><b>${n('n')}</b>gar nicht</div></div>
@@ -977,13 +1109,14 @@ function ende() {
       ${S.miss.length ? `<ul class="fehler">${S.miss.map(card).filter(Boolean).map(c => `<li><b>${esc(c.q)}</b>${esc(c.a)}</li>`).join('')}</ul>` : ''}`;
   }
   main.innerHTML = `<section class="lern"><div class="leiste"><button id="quit" aria-label="Schließen">${ICON.x}</button></div><div class="stapel"><article class="karte ende">${body}</article></div>
-    <div class="ende-knoepfe">${again.length ? `<button class="btn" id="again">${karten(again.length)} als Karteikarten üben</button>` : ''}${S.mode !== 'karten' ? '<button class="btn leise" id="neu">Noch eine Runde</button>' : ''}<button class="btn leise" id="zu">Zur Übersicht</button></div></section>`;
+    <div class="ende-knoepfe">${again.length ? `<button class="btn" id="again">${karten(again.length)} als Karteikarten üben</button>` : ''}${S.mode !== 'karten' ? `<button class="btn leise" id="neu">${S.mode === 'klausur' ? 'Neue Klausur' : 'Noch eine Runde'}</button>` : ''}<button class="btn leise" id="zu">Zur Übersicht</button></div></section>`;
   $('#quit').onclick = $('#zu').onclick = quit;
   $('#again')?.addEventListener('click', () => begin('karten', again.map(card).filter(Boolean), false));
-  $('#neu')?.addEventListener('click', () => begin(S.mode, S.pool.map(card).filter(Boolean), false));
+  $('#neu')?.addEventListener('click', () => S.mode === 'klausur' ? klausur(S.pool, S.n, S.min) : begin(S.mode, S.pool.map(card).filter(Boolean), false));
 }
 addEventListener('keydown', e => {
   if (!S || dlg.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (S.mode === 'klausur' && !S.end) return;                      // Escape beim Tippen soll nichts beenden
   if (e.key === 'Escape') return quit();
   const onBtn = document.activeElement?.tagName === 'BUTTON';
   if (S.end) return;
@@ -1115,7 +1248,7 @@ function optionen() {
     <div><label for="o-exam">Klausurtermin</label><input class="feld" id="o-exam" type="date" ${edit ? '' : 'disabled'}></div>
     <div><label for="o-tag">Neue Karten pro Tag</label><input class="feld" id="o-tag" type="number" min="1" max="200" inputmode="numeric" placeholder="automatisch, zurzeit ${pn.auto}"><p class="hilfe">Leer lassen, dann rechnet die App selbst: Fünf Tage vor der Klausur sollst du jede Karte einmal gesehen haben.</p></div>
     <label class="ck"><input type="checkbox" id="o-steps"><span>Antworten Punkt für Punkt aufdecken</span></label>
-    <hr><div><h2>So zählen die Haken</h2><p>Weißt du eine Karte auf Anhieb, bekommt sie einen Haken, höchstens einen pro Tag. Drei Haken an drei verschiedenen Tagen heißt: sitzt. „Wiederholen“ behält die Haken, „Kann ich gar nicht“ löscht sie. Nach dem ersten Haken kommt die Karte nach zwei Tagen wieder, nach dem zweiten nach drei, danach nach fünf und mehr.</p><p>Neue Karten kommen in der Reihenfolge Stufe A, B, C. Quiz und Zuordnen geben keine Haken, Fehler dort setzen gelernte Karten aber zurück auf „wiederholen“.</p></div>
+    <hr><div><h2>So zählen die Haken</h2><p>Weißt du eine Karte auf Anhieb, bekommt sie einen Haken, höchstens einen pro Tag. Drei Haken an drei verschiedenen Tagen heißt: sitzt. „Wiederholen“ behält die Haken, „Kann ich gar nicht“ löscht sie. Nach dem ersten Haken kommt die Karte nach zwei Tagen wieder, nach dem zweiten nach drei, danach nach fünf und mehr.</p><p>Neue Karten kommen in der Reihenfolge Stufe A, B, C. Quiz und Zuordnen geben keine Haken, Fehler dort setzen gelernte Karten aber zurück auf „wiederholen“.</p><p>In der Klausur formulierst du selbst, deshalb zählt sie wie die Karteikarten: alle Punkte geben einen Haken, ein Teil heißt „Wiederholen“, null Punkte „Kann ich gar nicht“.</p></div>
     <hr><div>${PWA ? `<h2>Karten und Lernstand</h2><p>Deine Karten sind vom ${new Date(OFF.t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}. Hast du sie online geändert oder dort gelernt, sichere online eine neue Karten-Datei und lies sie hier ein.</p><p>Andersherum genauso: Sichere hier deinen Lernstand und lies ihn online unter Optionen ein. Bei jeder Karte zählt die neuere Bewertung.</p>` : OFF ? '<h2>Lernstand mitnehmen</h2>' : ''}${PWA ? '' : OFF ? '<p>Dein Lernstand bleibt in diesem Browser gespeichert. Damit er auch online zählt, sichere ihn hier und lies die Datei online unter Optionen ein.</p>'
       : '<h2>Offline am Laptop</h2><p>Die Offline-Datei enthält alle Karten und deinen Lernstand von jetzt. Öffne sie im Browser, dort läuft sie ohne Internet.</p><div class="row"><button class="btn" id="o-off">Offline-Datei herunterladen</button></div><p id="m-off" role="status" class="hilfe"></p></div><div><h2>Offline am iPhone</h2><p>Sichere die Karten-Datei und lies sie in der iPhone-App ein. Sie enthält auch deinen Lernstand von jetzt.</p><p>Ohne die App geht es so: Öffne den Karteikasten, solange du Internet hast, und lass die Seite offen. Lade sie unterwegs nicht neu.</p><div class="row"><button class="btn" id="o-kd">Karten-Datei sichern</button></div><p id="m-kd" role="status" class="hilfe"></p></div><div><h2>Offline Gelerntes übernehmen</h2><p>Sichere in der Offline-Datei oder in der iPhone-App unter Optionen deinen Lernstand und lies ihn hier ein. Bei jeder Karte zählt die neuere Bewertung.</p>'}
       <div class="row">${OFF ? '<button class="btn" id="o-sich">Lernstand sichern</button>' : '<label class="btn datei">Lernstand einlesen<input class="sr" type="file" id="o-ein" accept=".json,.txt,application/json,text/plain"></label>'}${PWA ? `<label class="btn leise datei">Karten-Datei einlesen${KARTEN_FELD}</label>` : ''}</div><p id="o-msg" role="status" class="hilfe"></p>${PWA ? '<p id="bereit" class="hilfe"></p>' : ''}</div>
