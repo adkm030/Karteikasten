@@ -436,12 +436,12 @@ const K = (() => {
   }
   // Altklausur: p Punkte für eine Teilaufgabe, anteilig nach gewussten Stichpunkten, auf halbe gerundet
   const examPoints = (p, n, total) => !total || !n ? 0 : n >= total ? p : Math.min(p - 0.5, Math.round(2 * p * n / total) / 2);
-  // Altklausuren prüfen: [{ id, name, aufg: [{ t, teile: [{ q, p, k: [Karten], x: [eigene Stichpunkte] }] }] }] oder null
+  // Klausuren prüfen (eigen: selbst geschriebene Probeklausur): [{ id, name, eigen?, aufg: [{ t, teile: [{ q, p, k: [Karten], x: [eigene Stichpunkte] }] }] }] oder null
   function exams(v) {
     if (!Array.isArray(v)) return null;
     const id = s => typeof s === 'string' && /^[\w-]{1,80}$/.test(s), str = s => typeof s === 'string' && s.trim();
     const teil = t => { const x = (Array.isArray(t.x) ? t.x : []).filter(str); return { q: t.q, p: t.p, k: (Array.isArray(t.k) ? t.k : []).filter(id), ...(x.length ? { x } : {}) }; };
-    const out = v.filter(e => id(e?.id) && str(e.name) && Array.isArray(e.aufg)).map(e => ({ id: e.id, name: e.name,
+    const out = v.filter(e => id(e?.id) && str(e.name) && Array.isArray(e.aufg)).map(e => ({ id: e.id, name: e.name, ...(e.eigen === true ? { eigen: true } : {}),
       aufg: e.aufg.filter(a => str(a?.t) && Array.isArray(a.teile)).map(a => ({ t: a.t, teile: a.teile.filter(t => str(t?.q) && t.p > 0 && t.p <= 200).map(teil) })).filter(a => a.teile.length) })).filter(e => e.aufg.length);
     return out.length ? out : null;
   }
@@ -1051,6 +1051,7 @@ const komma = n => String(n).replace('.', ',');
 const pkt = n => komma(n) + (n === 1 ? ' Punkt' : ' Punkte');
 const vonPkt = (a, n) => `${komma(a)} von ${komma(n)} ${n === 1 ? 'Punkt' : 'Punkten'}`;
 const klausuren = () => K.exams(fach()?.klausuren) || [];
+const klName = (k, art) => k.eigen ? k.name : `${art} ${k.name}`;
 const klVon = id => klausuren().find(k => k.id === id);
 const summe = a => a.teile.reduce((s, t) => s + t.p, 0);
 const punkte = id => { const c = card(id); return K.steps(c.a, c.q).map(s => s.t); };
@@ -1073,17 +1074,17 @@ const altText = k => k.phase === 'pruefen' ? 'Sie ist abgegeben, du musst sie nu
 function klausurDialog(cards) {
   const p = P(), gel = cards.filter(c => p[c.id]?.n), misch = gel.length > 0 && gel.length < cards.length, pool = () => $('#kl-gel')?.checked ? gel : cards, kl = klausuren();
   dlg.innerHTML = `<form method="dialog"><h2>Klausur üben</h2><p>Schreib deine Antworten selbst, hier oder auf Papier. Danach siehst du die Musterantworten und hakst ab, was du hattest.</p>
-    ${kl.length ? `<label>Was möchtest du schreiben?<select class="feld" id="kl-art">${cards.length ? '<option value="">Kurze Fragen aus deinen Karten</option>' : ''}${kl.map(k => `<optgroup label="Altklausur ${esc(k.name)}"><option value="${esc(k.id)}">${esc(k.name)}, ganze Klausur (${komma(k.aufg.reduce((s, a) => s + summe(a), 0))} P.)</option>${k.aufg.map((a, i) => `<option value="${esc(k.id)}:${i}">Aufgabe ${i + 1}: ${esc(a.t)} (${komma(summe(a))} P.)</option>`).join('')}</optgroup>`).join('')}</select></label>` : ''}
+    ${kl.length ? `<label>Was möchtest du schreiben?<select class="feld" id="kl-art">${cards.length ? '<option value="">Kurze Fragen aus deinen Karten</option>' : ''}${kl.map(k => `<optgroup label="${esc(klName(k, 'Altklausur'))}"><option value="${esc(k.id)}">${esc(k.name)}, ganze Klausur (${komma(k.aufg.reduce((s, a) => s + summe(a), 0))} P.)</option>${k.aufg.map((a, i) => `<option value="${esc(k.id)}:${i}">Aufgabe ${i + 1}: ${esc(a.t)} (${komma(summe(a))} P.)</option>`).join('')}</optgroup>`).join('')}</select></label>` : ''}
     ${misch ? `<label class="ck" id="kl-nur"><input type="checkbox" id="kl-gel" ${gel.length >= 5 ? 'checked' : ''}><span>Nur Karten, die ich schon gelernt habe (${gel.length} von ${cards.length})</span></label>` : ''}
     <div class="zwei"><label id="kl-zahl">Fragen<select class="feld" id="kl-n"></select></label><label>Minuten<input class="feld" id="kl-min" type="number" min="1" max="300" inputmode="numeric" placeholder="ohne Zeit"></label></div>
     <p class="hilfe" id="kl-hilfe"></p>
     <div class="row"><button class="btn" value="ok">Klausur starten</button><button class="btn leise" value="" formnovalidate>Abbrechen</button></div></form>`;
   const n = $('#kl-n'), min = $('#kl-min'), art = () => $('#kl-art')?.value || ''; let selbst = false;
-  const wahl = () => { const [id, a] = art().split(':'), k = klVon(id); return k && { id, nur: a === undefined ? null : +a, p: (a === undefined ? k.aufg : [k.aufg[a]]).reduce((s, x) => s + summe(x), 0) }; };
+  const wahl = () => { const [id, a] = art().split(':'), k = klVon(id); return k && { id, eigen: k.eigen, nur: a === undefined ? null : +a, p: (a === undefined ? k.aufg : [k.aufg[a]]).reduce((s, x) => s + summe(x), 0) }; };
   const zeit = () => {
     const w = wahl(); if (!selbst) min.value = w ? w.p : n.value * 2;
     $('#kl-zahl').hidden = !!w; if ($('#kl-nur')) $('#kl-nur').hidden = !!w;
-    $('#kl-hilfe').textContent = (w ? `Wie in der echten Klausur: eine Minute pro Punkt${w.nur === null ? ', davor fünf Minuten Einlesezeit' : ''}.` : 'Die Fragen verteilen sich gleichmäßig auf deine Kapitel.') + ' Lass die Minuten leer, wenn du ohne Uhr üben willst.' + (altKlausur() ? ' Deine angefangene Klausur wird dabei ersetzt.' : '');
+    $('#kl-hilfe').textContent = (w ? `Wie in der echten Klausur: eine Minute pro Punkt${w.nur === null ? ', davor fünf Minuten Einlesezeit' : ''}.${w.eigen ? ' Die Fragen hat Claude aus deinen Karten geschrieben, sie stammen nicht von deinem Professor.' : ''}` : 'Die Fragen verteilen sich gleichmäßig auf deine Kapitel.') + ' Lass die Minuten leer, wenn du ohne Uhr üben willst.' + (altKlausur() ? ' Deine angefangene Klausur wird dabei ersetzt.' : '');
   };
   const fuell = () => { const m = pool().length, o = [5, 10, 20, 30].filter(x => x < m); if (m <= 30) o.push(m); const v = +n.value || 10; n.innerHTML = o.map(x => `<option>${x}</option>`).join(''); n.value = o.includes(v) ? v : o[o.length - 1]; zeit(); };
   fuell(); n.onchange = zeit; min.oninput = () => { selbst = true; }; $('#kl-gel')?.addEventListener('change', fuell); $('#kl-art')?.addEventListener('change', () => { selbst = false; zeit(); });
@@ -1109,7 +1110,7 @@ function abKnopf() {
 function drawBlatt() {                                            // das ganze Aufgabenblatt: zum Einlesen und später zum Springen
   const kl = klVon(S.alt), lesen = S.phase === 'lesen'; tint({ color: '#E3D8F8' });
   main.innerHTML = `<section class="lern"><div class="leiste"><button id="quit" aria-label="Klausur unterbrechen">${ICON.x}</button><b class="wo">${lesen ? 'Einlesezeit' : 'Alle Aufgaben'}</b></div>
-    <div class="stapel"><article class="karte blatt"><h1 tabindex="-1" id="q">Klausur ${esc(kl.name)}</h1><p class="pkt">${lesen ? 'Lies alles in Ruhe durch und überleg dir, womit du anfängst.' : 'Tippe eine Frage an, um dorthin zu springen.'}</p>
+    <div class="stapel"><article class="karte blatt"><h1 tabindex="-1" id="q">${esc(klName(kl, 'Klausur'))}</h1><p class="pkt">${lesen ? 'Lies alles in Ruhe durch und überleg dir, womit du anfängst.' : 'Tippe eine Frage an, um dorthin zu springen.'}</p>
       ${kl.aufg.map((a, i) => `<h2>Aufgabe ${i + 1}: ${esc(a.t)} (${pkt(summe(a))})</h2><ul>${a.teile.map((t, j) => { const id = i + '.' + j, txt = `<span>${a.teile.length > 1 ? 'abcdefgh'[j] + ') ' : ''}${esc(t.q)} (${pkt(t.p)})</span>`; return `<li>${lesen ? txt : `<button data-z="${S.q.indexOf(id)}">${txt}<small>${S.ans[id]?.trim() ? 'schon geschrieben' : 'noch leer'}</small></button>`}</li>`; }).join('')}</ul>`).join('')}</article></div>
     <div class="unten">${lesen ? '<button class="btn gross" id="los">Jetzt schreiben</button>' : '<button class="btn gross" id="ab">Abgeben</button>'}</div></section>`;
   uhrKopf(); $('#los')?.addEventListener('click', losgehts); if (!lesen) abKnopf();
