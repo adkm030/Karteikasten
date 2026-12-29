@@ -1,5 +1,5 @@
 // Speichert die App auf dem Gerät, damit sie ohne Internet startet. Neue Fassungen gelten ab dem nächsten Öffnen.
-const V = 'karteikasten-9a346ee8847e', DATEIEN = ["./","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];
+const V = 'karteikasten-03faa82a2c16', DATEIEN = ["./","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];
 addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(DATEIEN.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('karteikasten-') && k !== V).map(k => caches.delete(k)))).then(() => clients.claim())));
 addEventListener('fetch', e => {

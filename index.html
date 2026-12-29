@@ -181,7 +181,8 @@ textarea.feld{min-height:120px;resize:vertical;line-height:1.45}
 .fa{margin:-4px 0 18px}
 .anl{display:grid;gap:14px;margin:22px 0 0;padding-left:26px;font-size:18px;max-width:560px}
 .anl li::marker{font-weight:700}
-.meld{margin-top:14px;color:var(--soft)}
+.anl + .btn{margin-top:22px}
+.meld{margin-top:14px;overflow-wrap:anywhere;color:var(--soft)}
 .meld:empty,.opts .hilfe:empty{display:none}
 .gruppe .link{padding:0 4px;min-height:32px;margin-top:-4px}
 .kasten2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
@@ -706,13 +707,15 @@ function ladeOffline(neu = {}) {
   const own = store.get('kk-off'); Object.assign(set, own?.t > OFF.t ? own.set : OFF.set);
   for (const f of faecher) mergeStand(f.id, neu[f.id] || OFF.prog[f.id] || {});
 }
-function takeCards(s) {                                           // iPhone-App: Karten-Datei einlesen, der Lernstand wird zusammengeführt
-  const d = K.cardFile(s), p = K.standFile(s); if (!d) return p ? 'In dieser Datei steckt nur ein Lernstand. Nimm die Karten-Datei.' : 'Das ist keine Karten-Datei aus dem Karteikasten.';
+// Word und PDF sind wählbar, damit statt grauer Dateien eine Erklärung kommt
+const KARTEN_FELD = '<input class="sr" type="file" id="o-karten" accept=".json,.txt,.docx,.doc,.pdf,application/json,text/plain,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">';
+function takeCards(s, name) {                                           // iPhone-App: Karten-Datei einlesen, der Lernstand wird zusammengeführt
+  const d = K.cardFile(s), p = K.standFile(s); if (!d) return p ? 'In dieser Datei steckt nur ein Lernstand. Nimm die Karten-Datei.' : `„${name}“ ist keine Karten-Datei. Du bekommst sie im Karteikasten auf claude.ai unter Optionen mit „Karten-Datei sichern“.`;
   store.set('kk-app', { ...d, prog: {} }); if (store.get('kk-app')?.t !== d.t) return 'Die Karten passen nicht in den Speicher dieses Geräts.';
   Object.assign(OFF, d, { prog: {} }); sel.clear(); find = { t: '', k: '', w: find.w }; ladeOffline(p || {});
   location.hash = '#start'; route(); note(`${karten(all().length)} in ${esc(fach().name)} eingelesen.`); return '';
 }
-const dateiWahl = () => $('#o-karten')?.addEventListener('change', async e => { const x = e.target.files[0]; e.target.value = ''; if (x) { const t = takeCards(await x.text()); if (t) $('#o-msg').textContent = t; } });
+const dateiWahl = () => $('#o-karten')?.addEventListener('change', async e => { const x = e.target.files[0]; e.target.value = ''; if (x) { const t = takeCards(await x.text(), x.name); if (t) $('#o-msg').textContent = t; } });
 async function bereit() {                                         // sagt, ob die App ohne Netz starten kann
   const p = $('#bereit'); if (!p) return;
   if (!navigator.serviceWorker) { p.textContent = 'Dieser Browser kann die App nicht auf dem Gerät speichern.'; return; }
@@ -723,7 +726,7 @@ function appStart() {
   $('nav').hidden = true;
   main.innerHTML = navigator.standalone === false
     ? '<section class="seite"><div class="wrap"><h1>Karteikasten aufs iPhone holen</h1><ol class="anl"><li>Tippe in Safari auf „Teilen“, das Quadrat mit dem Pfeil nach oben.</li><li>Wähle „Zum Home-Bildschirm“ und dann „Hinzufügen“.</li><li>Öffne den Karteikasten über das neue Symbol. Erst dort liest du deine Karten ein.</li></ol></div></section>'
-    : '<section class="seite"><div class="wrap"><h1>Lies deine Karten ein</h1><p class="ein">Sichere im Karteikasten auf claude.ai unter Optionen die Karten-Datei und wähle sie hier aus. Danach lernst du ohne Internet.</p><label class="btn gross datei">Karten-Datei auswählen<input class="sr" type="file" id="o-karten" accept=".json,.txt,application/json,text/plain"></label><p id="o-msg" role="alert" class="meld"></p><p id="bereit" role="status" class="meld"></p></div></section>';
+    : '<section class="seite"><div class="wrap"><h1>Lies deine Karten ein</h1><p class="ein">Dafür brauchst du die Karten-Datei aus deinem Karteikasten. Word- und PDF-Dateien kann die App nicht lesen.</p><ol class="anl"><li>Öffne den Karteikasten auf claude.ai und geh dort auf „Optionen“.</li><li>Tippe auf „Karten-Datei sichern“ und leg sie in „Dateien“ ab.</li><li>Wähle sie hier aus. Ihr Name beginnt mit „Karteikasten-Karten“.</li></ol><label class="btn gross datei">Karten-Datei auswählen' + KARTEN_FELD + '</label><p id="o-msg" role="alert" class="meld"></p><p id="bereit" role="status" class="meld"></p></div></section>';
   dateiWahl(); bereit();
 }
 function bootOffline() {
@@ -1115,7 +1118,7 @@ function optionen() {
     <hr><div><h2>So zählen die Haken</h2><p>Weißt du eine Karte auf Anhieb, bekommt sie einen Haken, höchstens einen pro Tag. Drei Haken an drei verschiedenen Tagen heißt: sitzt. „Wiederholen“ behält die Haken, „Kann ich gar nicht“ löscht sie. Nach dem ersten Haken kommt die Karte nach zwei Tagen wieder, nach dem zweiten nach drei, danach nach fünf und mehr.</p><p>Neue Karten kommen in der Reihenfolge Stufe A, B, C. Quiz und Zuordnen geben keine Haken, Fehler dort setzen gelernte Karten aber zurück auf „wiederholen“.</p></div>
     <hr><div>${PWA ? `<h2>Karten und Lernstand</h2><p>Deine Karten sind vom ${new Date(OFF.t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}. Hast du sie online geändert oder dort gelernt, sichere online eine neue Karten-Datei und lies sie hier ein.</p><p>Andersherum genauso: Sichere hier deinen Lernstand und lies ihn online unter Optionen ein. Bei jeder Karte zählt die neuere Bewertung.</p>` : OFF ? '<h2>Lernstand mitnehmen</h2>' : ''}${PWA ? '' : OFF ? '<p>Dein Lernstand bleibt in diesem Browser gespeichert. Damit er auch online zählt, sichere ihn hier und lies die Datei online unter Optionen ein.</p>'
       : '<h2>Offline am Laptop</h2><p>Die Offline-Datei enthält alle Karten und deinen Lernstand von jetzt. Öffne sie im Browser, dort läuft sie ohne Internet.</p><div class="row"><button class="btn" id="o-off">Offline-Datei herunterladen</button></div><p id="m-off" role="status" class="hilfe"></p></div><div><h2>Offline am iPhone</h2><p>Sichere die Karten-Datei und lies sie in der iPhone-App ein. Sie enthält auch deinen Lernstand von jetzt.</p><p>Ohne die App geht es so: Öffne den Karteikasten, solange du Internet hast, und lass die Seite offen. Lade sie unterwegs nicht neu.</p><div class="row"><button class="btn" id="o-kd">Karten-Datei sichern</button></div><p id="m-kd" role="status" class="hilfe"></p></div><div><h2>Offline Gelerntes übernehmen</h2><p>Sichere in der Offline-Datei oder in der iPhone-App unter Optionen deinen Lernstand und lies ihn hier ein. Bei jeder Karte zählt die neuere Bewertung.</p>'}
-      <div class="row">${OFF ? '<button class="btn" id="o-sich">Lernstand sichern</button>' : '<label class="btn datei">Lernstand einlesen<input class="sr" type="file" id="o-ein" accept=".json,.txt,application/json,text/plain"></label>'}${PWA ? '<label class="btn leise datei">Karten-Datei einlesen<input class="sr" type="file" id="o-karten" accept=".json,.txt,application/json,text/plain"></label>' : ''}</div><p id="o-msg" role="status" class="hilfe"></p>${PWA ? '<p id="bereit" class="hilfe"></p>' : ''}</div>
+      <div class="row">${OFF ? '<button class="btn" id="o-sich">Lernstand sichern</button>' : '<label class="btn datei">Lernstand einlesen<input class="sr" type="file" id="o-ein" accept=".json,.txt,application/json,text/plain"></label>'}${PWA ? `<label class="btn leise datei">Karten-Datei einlesen${KARTEN_FELD}</label>` : ''}</div><p id="o-msg" role="status" class="hilfe"></p>${PWA ? '<p id="bereit" class="hilfe"></p>' : ''}</div>
     <hr><div class="row"><button class="btn leise" id="o-reset">Lernstand in ${esc(f.name)} zurücksetzen</button>${edit ? '<button class="btn leise" id="o-del">Fach mit allen Karten löschen</button>' : ''}</div></div></div></section>`;
   $('#o-name').value = f.name; $('#o-exam').value = f.exam || ''; $('#o-tag').value = own; $('#o-steps').checked = set.steps;
   const sf = () => { const { id, ...d } = fach(); put('faecher/' + id, { ...d, name: $('#o-name').value.trim() || d.name, exam: $('#o-exam').value }); };
