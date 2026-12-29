@@ -323,7 +323,22 @@ dialog fieldset .feld{min-height:76px}
   .paar button{min-height:46px;padding:9px 13px;font-size:15px;line-height:1.35}
   .note{gap:8px}.steps{font-size:17px}
 }
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.denk .bar{display:none}*{animation:none!important;transition:none!important}}
+
+/* Anhören */
+.denk{margin-top:24px;color:var(--soft)}.denk .bar{margin-top:10px;height:10px;background:var(--line)}
+.denk .bar i{width:100%;background:var(--ink);transform-origin:left;animation:denk linear both}.denk .bar i.steht{animation:none;transform:scaleX(0)}
+.ho-k{display:contents}
+@keyframes denk{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.ho{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:10px;align-items:center;width:100%;max-width:560px;margin:0 auto}
+.ho .btn{padding-left:8px;padding-right:8px}
+.ho-s{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center}
+.ho-k~.stapel .neu{scroll-margin:20px 0 250px}
+.ho-s label{display:flex;align-items:center;gap:6px;font-size:15px}
+.ho-s select{min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:0 6px;font-size:16px}
+.ho-m{font-weight:600;text-align:center;margin:0}
+.ag{font-size:15px;margin-top:8px}
+@media(max-width:350px){.modi{gap:4px}.modi .btn{font-size:13px;padding:10px 2px}}
 </style>
 </head>
 <body>
@@ -733,7 +748,38 @@ const K = (() => {
     return { docs, missing, st, lost };
   }
 
-  return { PALETTE, EMPTY, iso, parse, add, diff, rate, status, plan, steps, short, overlap, shuffle, wrong, options, marks, standFile, cardFile, exam, score, examRate, examPoints, exams, bild, bildTeile, skizze, weak, core, groups, unzip, docxBlocks, htmlBlocks, textBlocks, chapters, merge, norm, TOO_CLOSE };
+  // ---------- Vorlesen ----------
+  // Zeichen und Abkürzungen in Wörter umschreiben, die eine Stimme richtig liest
+  const KURZ = [['z\\. ?B\\.', 'zum Beispiel'], ['d\\. ?h\\.', 'das heißt'], ['u\\. ?a\\.', 'unter anderem'], ['bzw\\.', 'beziehungsweise'], ['vs\\.', 'gegen'], ['ca\\.', 'circa'], ['usw\\.', 'und so weiter'], ['ggf\\.', 'gegebenenfalls'], ['Mio\\.', 'Millionen'], ['Mrd\\.', 'Milliarden'], ['v\\.(?= [A-ZÄÖÜ])', 'von']]
+    .map(([a, b]) => [new RegExp('(^|[^A-Za-zÄÖÜäöüß])' + a, 'g'), '$1' + b]);
+  const ZEICHEN = [[/[„“”"‚‘«»]/g, ''], [/₂/g, '2'], [/\b([A-Za-z])\(([A-Z])\)/g, '$1 von $2'], [/(von [A-Z]) =/g, '$1 ist gleich'], [/ = /g, ' heißt '],
+    [/([−-]?\d+)\/([−-]?\d+)/g, '$1 zu $2'], [/\b([A-Z])\/([A-Z])\b/g, '$1 $2'], [/([a-zäöüß])\/(?=[A-ZÄÖÜ])/g, '$1 und '], [/([a-zäöüß])\/(?=[a-zäöüß])/g, '$1 oder '],
+    [/([A-Za-zÄÖÜäöüß-]+) ↓/g, 'weniger $1'], [/([A-Za-zÄÖÜäöüß-]+) ↑/g, 'mehr $1'], [/^\s*→/g, 'dann '], [/ ?→/g, ', dann '], [/(\d) ?– ?(?=\d)/g, '$1 bis '], [/ ?– /g, ', '],
+    [/− ok\b/g, '− O K'], [/−/g, ' minus '], [/ \+ /g, ' plus '], [/ · /g, ' mal '], [/ > /g, ' größer als '], [/ < /g, ' kleiner als '], [/≥/g, ' größer oder gleich '], [/≤/g, ' kleiner oder gleich '], [/≠/g, ' ungleich '],
+    [/ ?%/g, (m, i, t) => (t[i - 1] === '-' ? '' : ' ') + 'Prozent'], [/€/g, 'Euro'], [/&/g, ' und '], [/\bHO\b/g, 'Homo Oeconomicus']];
+  const sprich = t => [...KURZ, ...ZEICHEN].reduce((s, [a, b]) => s.replace(a, b), String(t ?? '')).replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ ([.,;:)])/g, '$1').trim();
+  const ORD = ['Erstens', 'Zweitens', 'Drittens', 'Viertens', 'Fünftens', 'Sechstens', 'Siebtens', 'Achtens'];
+  // Ablauf einer Karte: { t: Satz, auf: so viele Punkte sind sichtbar } oder { w: Pause in ms, auf }
+  function hoer(c, pause) {
+    const st = steps(c.a, c.q), satz = (t, auf) => sprich(t).replace(/([.!?;]) /g, '$1\n').split('\n').filter(Boolean).map(t => ({ t, auf }));
+    return [...satz(c.q, 0), { w: pause * 1000, auf: 0 }, ...st.flatMap((s, i) => [...satz((s.n && st.length > 1 && ORD[i] ? ORD[i] + ', ' : '') + s.t, i + 1), { w: i + 1 < st.length ? 500 : 2000, auf: i + 1 }])];
+  }
+  function stimme(v) {                                             // Stimmen auf dem Gerät brauchen kein Internet, deshalb zuerst
+    const w = x => (x.localService ? 4 : 0) + (/premium|enhanced|erweitert|natural/i.test(x.name) ? 2 : 0) + (/^de.DE/i.test(x.lang) ? 1 : 0);
+    return [...v].filter(x => /^de\b|^de_/i.test(x.lang)).sort((a, b) => w(b) - w(a))[0] || null;
+  }
+
+  // ---------- Abgleich ----------
+  function fusion(a, b) {                                          // zwei Lernstände { fach: { karte: p } }: je Karte zählt die neuere Bewertung
+    const out = {};
+    for (const x of [a, b]) for (const [f, c] of Object.entries(x)) { out[f] ||= {}; for (const [id, p] of Object.entries(c)) if (!out[f][id] || (p.t || 0) > (out[f][id].t || 0)) out[f][id] = p; }
+    return out;
+  }
+  const weiter = (a, b) => Object.entries(a).some(([f, c]) => Object.entries(c).some(([id, p]) => (p.t || 0) > (b[f]?.[id]?.t || 0)));   // kennt a etwas Neueres als b?
+  const zu64 = s => { const b = new TextEncoder().encode(s); let r = ''; for (let i = 0; i < b.length; i += 8190) r += btoa(String.fromCharCode(...b.subarray(i, i + 8190))); return r; };   // 8190 ist durch 3 teilbar, so passen die Stücke aneinander
+  const von64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+
+  return { PALETTE, EMPTY, iso, parse, add, diff, rate, status, plan, steps, short, overlap, shuffle, wrong, options, marks, standFile, cardFile, exam, score, examRate, examPoints, exams, bild, bildTeile, skizze, weak, sprich, hoer, stimme, fusion, weiter, zu64, von64, core, groups, unzip, docxBlocks, htmlBlocks, textBlocks, chapters, merge, norm, TOO_CLOSE };
 })();
 if (typeof module !== 'undefined') module.exports = K;
 </script>
@@ -753,6 +799,7 @@ const ICON = {
   ok: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg>',
 };
 
+const HANDY = matchMedia('(pointer: coarse)').matches;
 const PWA = !!window.KK_APP;                                       // iPhone-App: Karten kommen aus einer eingelesenen Datei
 const OFF = window.KK || (PWA ? store.get('kk-app') || { t: 0, faecher: [], kapitel: [], prog: {}, set: {} } : null);   // window.KK steckt in der Offline-Datei
 store.ok = (() => { store.set('kk-test', 1); const ok = store.get('kk-test') === 1; try { localStorage.removeItem('kk-test'); } catch { /* egal */ } return ok; })();
@@ -793,7 +840,7 @@ function mergeStand(f, remote) {                                  // jüngster Z
 function saveStand(id, p) {
   const f = fach().id; p = { ...p, t: Date.now() };
   P()[id] = p; store.set(localKey(f), prog[f]);
-  (pend[f] ||= {})[id] = p; flush(f);
+  (pend[f] ||= {})[id] = p; flush(f); agNeu = true; agBald();
 }
 async function flush(f) {
   if (!db || !uid || busy[f] || !conf || !pend[f] || !Object.keys(pend[f]).length) return;
@@ -828,9 +875,75 @@ function takeStand(f, inc) {                                      // Lernstand a
   prog[f] = { ...prog[f], ...neu }; store.set(localKey(f), prog[f]); pend[f] = { ...pend[f], ...neu }; flush(f);
   return n;
 }
+// ---------- Automatischer Abgleich ----------
+// Nur in der installierbaren App: Der Lernstand liegt als stand.json in einem privaten GitHub-Speicher. Der Schlüssel bleibt auf dem Gerät
+// und steht in keiner Karten- oder Lernstand-Datei. Je Karte zählt die neuere Bewertung, die Prüfsumme (sha) verhindert, dass ein Gerät das andere überschreibt.
+const AG = 'kk-abgleich', LAGER = 'Karteikasten-Lernstand', GH = 'https://api.github.com';
+let ag = PWA ? store.get(AG) : null, agTimer = 0, agRuht = true, agNeu = false, agFehler = '', agOffen = false;
+async function gh(pfad, o = {}, key = ag?.key) {
+  const r = await frist(fetch(GH + pfad, { ...o, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Authorization: 'Bearer ' + key, Accept: 'application/vnd.github+json', ...(o.body && { 'Content-Type': 'application/json' }) } }), 20000);
+  if (r.ok) return r.json();
+  throw { code: r.headers.get('x-ratelimit-remaining') === '0' ? 429 : r.status };
+}
+const lager = async (o, key) => { if ((await gh(`/repos/${o}/${LAGER}`, {}, key)).private !== true) throw { code: 'offen' }; };   // nie in einen öffentlichen Speicher schreiben
+const AG_TEXT = { 401: 'Dein Schlüssel gilt nicht mehr oder ist unvollständig. Erstelle einen neuen und füge ihn hier ein.', 403: 'Der Schlüssel darf nicht schreiben. Erstelle ihn über den Link in Schritt 2 neu.', 404: `Ich finde den Speicher „${LAGER}“ nicht. Prüfe, ob du ihn angelegt und beim Schlüssel ausgewählt hast.`,
+  offen: `Der Speicher „${LAGER}“ ist öffentlich. Stell ihn bei GitHub auf „Private“, vorher übertrage ich nichts.`, kaputt: `Die Datei stand.json im Speicher ist beschädigt. Lösche sie bei GitHub, dann lege ich sie neu an.` };
+const agText = e => AG_TEXT[e?.code] || (e?.code ? 'GitHub antwortet gerade nicht richtig. Ich versuche es später noch einmal.' : 'Keine Verbindung. Sobald du Internet hast, gleiche ich ab.');
+async function agLesen() {
+  let d; try { d = await gh(`/repos/${ag.o}/${LAGER}/contents/stand.json`); } catch (e) { if (e?.code === 404) return { p: {} }; throw e; }
+  let p = null; try { p = K.standFile(K.von64(d.content)); } catch { /* unten */ }
+  if (!p) throw { code: 'kaputt' };
+  return { p, sha: d.sha };
+}
+async function abgleich(immer) {                                  // '' = geklappt, sonst eine Meldung
+  if (!ag?.key) return ''; if (!agRuht) { agOffen = true; return ''; }
+  agRuht = false; agOffen = agNeu = false; clearTimeout(agTimer); const key = ag.key; let neu = 0;
+  try {
+    if (!ag.gut) { await lager(ag.o); ag.gut = 1; }
+    for (let i = 0; ; i++) {
+      const fern = await agLesen(); if (ag?.key !== key) return '';
+      for (const f of faecher) neu += takeStand(f.id, fern.p[f.id] || {});
+      const ganz = K.fusion(fern.p, prog); if (!immer && !K.weiter(ganz, fern.p)) break;
+      try { await gh(`/repos/${ag.o}/${LAGER}/contents/stand.json`, { method: 'PUT', body: JSON.stringify({ message: 'Lernstand', content: K.zu64(JSON.stringify({ karteikasten: 1, prog: ganz })), ...(fern.sha && { sha: fern.sha }) }) }); break; }
+      catch (e) { if (i > 3 || ![409, 422].includes(e?.code)) throw e; await new Promise(r => setTimeout(r, 300 + Math.random() * 900)); }   // das andere Gerät war schneller: neu lesen
+    }
+    if (ag?.key === key) { agFehler = ''; ag.z = Date.now(); store.set(AG, { key, o: ag.o, z: ag.z }); }
+    if ($('#note').dataset.k === 'ag') { note(''); $('#note').dataset.k = ''; }
+  } catch (e) { agNeu = true; agFehler = agText(e); if (AG_TEXT[e?.code] && ready && !S && view() !== 'optionen') { note('Der automatische Abgleich klappt gerade nicht. Unter Optionen steht, warum.'); $('#note').dataset.k = 'ag'; } }
+  finally { agRuht = true; if (agOffen && ag) agBald(3000); }
+  if (neu && ready) changed(); agZeigen();
+  return agFehler;
+}
+function agBald(ms = 12000) { if (!ag?.key) return; clearTimeout(agTimer); agTimer = setTimeout(abgleich, ms); }
+const agStand = () => { const d = new Date(ag?.z || 0), t = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); return !ag ? '' : agFehler ? 'Noch nicht abgeglichen. ' + agFehler : !ag.z ? 'Ich gleiche gerade ab …' : `Abgeglichen ${K.iso(d) === today() ? 'heute' : 'am ' + datum(K.iso(d), { day: 'numeric', month: 'long' })} um ${t}.`; };
+function agZeigen() { const a = $('#ag-start'), b = $('#ag-stand'); if (a) a.textContent = agStand(); if (b) b.textContent = agStand(); }
+async function agVerbinden(key) {
+  key = key.trim();
+  if (/^gh[pousr]_/.test(key)) return 'Dieser Schlüssel gilt für dein ganzes GitHub-Konto. Erstelle über den Link in Schritt 2 einen, der nur diesen einen Speicher öffnet.';
+  if (!/^github_pat_\w{20,}$/.test(key)) return 'Das ist kein vollständiger Schlüssel. Er beginnt mit „github_pat_“.';
+  try { const o = (await gh('/user', {}, key)).login; await lager(o, key); agFehler = ''; ag = { key, o, z: 0, gut: 1 }; }
+  catch (e) { return agText(e); }
+  const t = await abgleich(true); if (t) { store.set(AG, ag = null); agFehler = ''; } return t;
+}
+const agSchluessel = () => 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({ name: `Karteikasten ${HANDY ? 'iPhone' : 'Laptop'} ${today()}`, description: 'Nur für den Lernstand aus dem Karteikasten', expires_in: 60, contents: 'write' });
+const agTeil = () => ag ? `<h2>Automatischer Abgleich</h2><p id="ag-stand" role="status"></p><p>Ich gleiche beim Öffnen ab, kurz nach dem Lernen und sobald du wieder Internet hast. Bei jeder Karte zählt die neuere Bewertung.</p><div class="row"><button class="btn" id="ag-jetzt">Jetzt abgleichen</button><button class="btn leise" id="ag-aus">Abgleich auf diesem Gerät beenden</button></div>`
+  : `<h2>Automatischer Abgleich</h2><p>Damit haben iPhone und Laptop immer denselben Lernstand. Er liegt in einem privaten Speicher bei GitHub, den nur du siehst. Deine Karten werden nicht übertragen, die liest du auf jedem Gerät einmal ein.</p>
+    <ol class="anl"><li><a href="https://github.com/new?name=${LAGER}&visibility=private" target="_blank" rel="noopener">Leg den privaten Speicher an</a>. Prüfe, dass „Private“ gewählt ist, und tippe auf „Create repository“. Das brauchst du nur einmal, nicht auf jedem Gerät.</li><li><a href="${esc(agSchluessel())}" target="_blank" rel="noopener">Erstelle einen Schlüssel für dieses Gerät</a>. Wähle unter „Repository access“ den Punkt „Only select repositories“ und dort „${LAGER}“. Unter „Permissions“ muss „Contents“ mit „Read and write“ stehen. Tippe auf „Generate token“ und kopiere den Schlüssel.</li><li>Füge ihn hier ein. Er bleibt auf diesem Gerät. Schick ihn niemandem.</li></ol>
+    <label for="ag-key">Schlüssel</label><input class="feld" id="ag-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"><div class="row"><button class="btn" id="ag-an">Verbinden</button></div><p id="ag-msg" role="status" class="hilfe"></p>`;
+function agKnoepfe() {
+  agZeigen();
+  $('#ag-an')?.addEventListener('click', async e => {
+    const b = e.target, m = $('#ag-msg'); b.disabled = true; m.textContent = 'Ich verbinde …';
+    const t = await agVerbinden($('#ag-key').value); if (t) { b.disabled = false; m.textContent = t; return; }
+    if (view() === 'optionen' && !S) { optionen(); $('#ag-stand')?.scrollIntoView({ block: 'center' }); } note('Verbunden. Dein Lernstand gleicht sich ab jetzt von selbst ab.');
+  });
+  $('#ag-jetzt')?.addEventListener('click', () => { $('#ag-stand').textContent = 'Ich gleiche gerade ab …'; abgleich(); });
+  $('#ag-aus')?.addEventListener('click', () => { clearTimeout(agTimer); agFehler = ''; store.set(AG, ag = null); optionen(); note('Der Abgleich ist auf diesem Gerät aus. Lösche den Schlüssel auch bei GitHub, wenn du ihn nicht mehr brauchst.'); });
+}
+
 const dlp = OFF ? null : Promise.resolve(window.claude?.use?.('downloads')).catch(() => null);
 async function saveFile(filename, data) {                         // '' = gespeichert, sonst eine Meldung
-  if (PWA && navigator.canShare) for (const [n, type] of [[filename, 'application/json'], [filename.replace(/json$/, 'txt'), 'text/plain']]) {
+  if (PWA && HANDY && navigator.canShare) for (const [n, type] of [[filename, 'application/json'], [filename.replace(/json$/, 'txt'), 'text/plain']]) {
     const files = [new File([data], n, { type })]; if (!navigator.canShare({ files })) continue;
     try { await navigator.share({ files }); return ''; } catch (e) { if (e?.name === 'AbortError') return 'Nicht gesichert.'; break; }
   }
@@ -859,7 +972,7 @@ function takeCards(s, name) {                                           // iPhon
   const d = K.cardFile(s), p = K.standFile(s); if (!d) return p ? 'In dieser Datei steckt nur ein Lernstand. Nimm die Karten-Datei.' : `„${name}“ ist keine Karten-Datei. Du bekommst sie im Karteikasten auf claude.ai unter Optionen mit „Karten-Datei sichern“.`;
   store.set('kk-app', { ...d, prog: {} }); if (store.get('kk-app')?.t !== d.t) return 'Die Karten passen nicht in den Speicher dieses Geräts.';
   Object.assign(OFF, d, { prog: {} }); sel.clear(); find = { t: '', k: '', w: find.w }; ladeOffline(p || {});
-  location.hash = '#start'; route(); note(`${karten(all().length)} in ${esc(fach().name)} eingelesen.`); return '';
+  location.hash = '#start'; route(); note(`${karten(all().length)} in ${esc(fach().name)} eingelesen.`); abgleich(); return '';
 }
 const dateiWahl = () => $('#o-karten')?.addEventListener('change', async e => { const x = e.target.files[0]; e.target.value = ''; if (x) { const t = takeCards(await x.text(), x.name); if (t) $('#o-msg').textContent = t; } });
 async function bereit() {                                         // sagt, ob die App ohne Netz starten kann
@@ -870,7 +983,7 @@ async function bereit() {                                         // sagt, ob di
 }
 function appStart() {
   $('nav').hidden = true;
-  main.innerHTML = navigator.standalone === false
+  main.innerHTML = navigator.standalone === false && HANDY
     ? '<section class="seite"><div class="wrap"><h1>Karteikasten aufs iPhone holen</h1><ol class="anl"><li>Tippe in Safari auf „Teilen“, das Quadrat mit dem Pfeil nach oben.</li><li>Wähle „Zum Home-Bildschirm“ und dann „Hinzufügen“.</li><li>Öffne den Karteikasten über das neue Symbol. Erst dort liest du deine Karten ein.</li></ol></div></section>'
     : '<section class="seite"><div class="wrap"><h1>Lies deine Karten ein</h1><p class="ein">Dafür brauchst du die Karten-Datei aus deinem Karteikasten. Word- und PDF-Dateien kann die App nicht lesen.</p><ol class="anl"><li>Öffne den Karteikasten auf claude.ai und geh dort auf „Optionen“.</li><li>Tippe auf „Karten-Datei sichern“ und leg sie in „Dateien“ ab.</li><li>Wähle sie hier aus. Ihr Name beginnt mit „Karteikasten-Karten“.</li></ol><label class="btn gross datei">Karten-Datei auswählen' + KARTEN_FELD + '</label><p id="o-msg" role="alert" class="meld"></p><p id="bereit" role="status" class="meld"></p></div></section>';
   dateiWahl(); bereit();
@@ -881,6 +994,7 @@ function bootOffline() {
   else $('#off').innerHTML = `Offline<span>, Stand ${new Date(OFF.t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>`;
   if (!store.ok) addEventListener('beforeunload', e => { if (Object.keys(pend).length) e.preventDefault(); });
   changed();
+  if (PWA) { abgleich(); addEventListener('online', () => abgleich()); }
 }
 
 async function boot() {
@@ -945,7 +1059,7 @@ function route() {
   if (!fach() && view() !== 'import') { main.innerHTML = `<section class="seite"><div class="wrap"><h1>Dein Karteikasten ist noch leer</h1><p class="ein">Lies eine Word-Datei ein oder füge eine Tabelle mit Fragen und Antworten ein.</p><a class="btn" href="#import" style="display:inline-block;text-decoration:none">Karten einlesen</a></div></section>`; return; }
   ({ start, schwach, karten: browse, import: importView, optionen })[view()]();
 }
-addEventListener('hashchange', () => { if (S) { merk(); S = null; } route(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { if (S) { merk(); hoerStopp(); S = null; } route(); scrollTo(0, 0); });
 $('#fach').onchange = e => {
   if (e.target.value === '+') { head(); return fachDialog(); }
   sel.clear(); find = { t: '', k: '', w: find.w }; saveSet({ fach: e.target.value }); route();
@@ -983,7 +1097,7 @@ function start() {
   <section class="hero"><div class="wrap">
     <div><h1>${h1}</h1><p class="wann">${f.exam ? `Klausur am ${esc(datum(f.exam, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}` : 'Trag unter Optionen deinen Klausurtermin ein, dann plant die App deine Tage.'}</p>
       ${n ? `<button class="btn gross" id="go">Heute lernen: ${karten(n)}</button>` : pn.fresh.length ? '<button class="btn gross" id="more">10 neue Karten vorziehen</button>' : ''}
-      <p class="sub">${sub}</p></div>
+      <p class="sub">${sub}</p>${ag ? '<p class="ag" id="ag-start"></p>' : ''}</div>
     <div class="stand">${rows.map(([t, cs]) => { const a = cs.filter(sitzt).length, b = cs.filter(c => p[c.id]?.n && !sitzt(c)).length; return `<div><div class="kopf"><span>${t}</span><span><b>${a}</b> von ${cs.length} sitzen</span></div><div class="bar" role="img" aria-label="${a} sitzen, ${b} in Arbeit, ${cs.length - a - b} neu"><i style="width:${100 * a / cs.length}%"></i><i style="width:${100 * b / cs.length}%"></i></div></div>`; }).join('')}</div>
   </div></section>
   ${list.length ? schwachBand() : ''}
@@ -995,7 +1109,8 @@ function start() {
   </div></section>
   <div class="start"><div class="wrap"><div class="was" id="wahl"></div>
     <label><span class="sr">Welche Karten</span><select id="was"><option value="alle">alle Karten</option><option value="unsicher">nur unsichere</option><option value="gesehen">nur schon gelernte</option><option value="neu">nur neue</option>${list.some(c => c.b?.z) ? '<option value="skizze">nur Skizzen</option>' : ''}</select></label>
-    <div class="modi"><button class="btn" data-m="karten">Karten</button><button class="btn" data-m="quiz">Quiz</button><button class="btn" data-m="paare">Zuordnen</button><button class="btn" data-m="klausur">Klausur</button></div></div></div>`;
+    <div class="modi"><button class="btn" data-m="karten">Karten</button><button class="btn" data-m="quiz">Quiz</button><button class="btn" data-m="paare">Zuordnen</button><button class="btn" data-m="klausur">Klausur</button>${TON ? '<button class="btn" data-m="hoeren">Anhören</button>' : ''}</div></div></div>`;
+  agZeigen();
   $('#was').value = was; if (!$('#was').value) { was = 'alle'; $('#was').value = was; } $('#was').onchange = e => { was = e.target.value; wahl(); };
   $('#kl-weiter')?.addEventListener('click', () => { S = alt; if (S.rest !== null && S.phase !== 'pruefen') S.endAt = Date.now() + S.rest; note(''); route(); scrollTo(0, 0); });
   $('#kl-weg')?.addEventListener('click', e => { const b = e.target; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Wirklich verwerfen?'; return; } store.set(KL, null); start(); });
@@ -1032,14 +1147,15 @@ function wahl() {
 
 // ---------- Lernrunde ----------
 function begin(mode, cards, isPlan) {
-  if (mode === 'quiz' || mode === 'paare') cards = cards.filter(c => !c.b?.z);   // Zeichnen lässt sich nicht ankreuzen
+  if (mode === 'quiz' || mode === 'paare' || mode === 'hoeren') cards = cards.filter(c => !c.b?.z);   // Zeichnen lässt sich nicht ankreuzen und nicht vorlesen
   if (!cards.length) return;
   const pool = cards.map(c => c.id);
   S = { mode, pool, plan: isPlan, i: 0, res: {}, miss: [], hist: [], fach: fach().id };
   if (mode === 'karten') { S.q = isPlan ? pool : K.shuffle(pool); S.total = pool.length; S.rev = 0; S.done = 0; }
   if (mode === 'quiz') nextQuiz(cards);
   if (mode === 'paare') { S.g = K.groups(cards, 3).map(g => g.map(c => c.id)); if (!S.g.length) { S = null; return note('Für „Zuordnen“ brauche ich vier Karten mit deutlich verschiedenen Antworten. Wähle ein Kapitel dazu.'); } S.q = S.g.flat(); layPairs(); }
-  note(''); route(); scrollTo(0, 0);
+  if (mode === 'hoeren') { S.q = K.shuffle(pool); S.k = 0; S.halt = false; }
+  note(''); route(); scrollTo(0, 0); if (mode === 'hoeren') hoer();
 }
 function nextQuiz(cards) {                                        // zehn Fragen, unsichere Karten kommen eher dran
   const src = all(), w = c => Math.random() - (unsure(c) ? 0.35 : 0);
@@ -1048,7 +1164,7 @@ function nextQuiz(cards) {                                        // zehn Fragen
   S.i = 0; S.pick = null; S.miss = [];
 }
 function layPairs() { S.left = K.shuffle(S.g[S.i]); S.right = K.shuffle(S.g[S.i]); S.ok = []; S.a = S.b = null; S.bad = null; }
-function quit() { merk(); S = null; route(); scrollTo(0, 0); }
+function quit() { merk(); hoerStopp(); S = null; route(); scrollTo(0, 0); }
 const card = id => all().find(c => c.id === id);
 const tint = k => document.body.style.setProperty('--c', col(k?.color));
 const leiste = (done, total, undo) => `<div class="leiste"><button id="quit" aria-label="Runde beenden">${ICON.x}</button><div class="bar"><i style="width:${100 * done / total}%"></i></div><span class="nr">${done} / ${total}</span>${undo === undefined ? '' : `<button id="undo" aria-label="Letzte Bewertung zurücknehmen" ${undo ? '' : 'disabled'}>${ICON.back}</button>`}</div>`;
@@ -1056,7 +1172,7 @@ const kapn = k => { const s = split(k.name); return `<p class="kapn">${esc([s.nr
 
 function draw() {
   if (S.end) return ende();
-  ({ karten: drawCard, quiz: drawQuiz, paare: drawPairs, klausur: { lesen: drawBlatt, schreiben: drawSchreiben, pruefen: drawPruefen }[S.phase] })[S.mode]();
+  ({ karten: drawCard, quiz: drawQuiz, paare: drawPairs, hoeren: drawHoeren, klausur: { lesen: drawBlatt, schreiben: drawSchreiben, pruefen: drawPruefen }[S.phase] })[S.mode]();
   $('#quit').onclick = quit;
 }
 function drawCard() {
@@ -1114,6 +1230,66 @@ function drawQuiz() {
 }
 function choose(i) { S.pick = i; if (!S.opts[S.i][i].ok) flag(S.q[S.i]); draw(); $('#next').focus({ preventScroll: true }); }
 function nextQ() { S.pick = null; S.i++; if (S.i >= S.q.length) S.end = true; draw(); scrollTo(0, 0); }
+
+// ---------- Anhören ----------
+// Frage, Denkpause, Antwort Punkt für Punkt. S.i = Karte, S.k = Stelle im Ablauf aus K.hoer. Zählt nicht für den Lernstand.
+const TON = window.speechSynthesis && window.SpeechSynthesisUtterance ? speechSynthesis : null, HO = 'kk-hoeren';
+let hoLauf = 0, hoTimer = 0, hoWacht = 0, hoSatz = null, hoSperre = null, hoMeldung = '';
+const hoSet = () => ({ pause: 8, tempo: 1, ...store.get(HO) });
+const ablauf = () => K.hoer(card(S.q[S.i]), hoSet().pause);
+TON?.getVoices();                                                 // stößt das Laden der Stimmen an
+function hoerStopp() { hoLauf++; clearTimeout(hoTimer); clearInterval(hoWacht); TON?.cancel(); hoSperre?.release?.().catch(() => {}); hoSperre = null; }
+function hoerHalt(t = '') { if (S?.mode !== 'hoeren' || S.end || S.halt) return; hoerStopp(); S.halt = true; hoMeldung = t; draw(); }
+async function wachBleiben() {                                    // sonst geht der Bildschirm aus und die Stimme verstummt
+  if (hoSperre) return; const p = hoSperre = {};
+  try { const w = await navigator.wakeLock.request('screen'); if (hoSperre === p) hoSperre = w; else w.release(); } catch { /* dann dunkelt der Bildschirm normal ab */ }
+}
+function hoer() {
+  if (S?.mode !== 'hoeren' || S.end || S.halt) return;
+  const nr = ++hoLauf, ab = ablauf(), x = ab[S.k]; clearTimeout(hoTimer); clearInterval(hoWacht); wachBleiben();
+  const weiter = () => {
+    if (nr !== hoLauf) return; const i = S.i, y = ab[++S.k];
+    if (!y) { S.k = 0; if (++S.i >= S.q.length) { S.end = true; hoerStopp(); draw(); return scrollTo(0, 0); } }
+    if (S.i !== i || y.auf !== x.auf || y.w || x.w) draw(); if (S.i !== i) scrollTo(0, 0); hoer();
+  };
+  if (x.w) { hoTimer = setTimeout(weiter, x.w); return; }
+  const u = hoSatz = new SpeechSynthesisUtterance(x.t), v = K.stimme(TON.getVoices()), h = hoSet(); let da = false, still = 0;
+  u.lang = 'de-DE'; if (v) u.voice = v; u.rate = h.tempo;
+  u.onstart = () => { da = true; }; u.onend = weiter;
+  u.onerror = e => { if (nr === hoLauf) hoerHalt(e.error === 'interrupted' || e.error === 'canceled' ? '' : 'Das Vorlesen wurde unterbrochen. Tippe auf „Weiter“.'); };
+  TON.speak(u);
+  hoWacht = setInterval(() => {                                   // manche Browser melden das Ende nicht
+    if (nr !== hoLauf) return; still = TON.speaking || TON.pending ? 0 : still + 1;
+    if (still >= 4) { clearInterval(hoWacht); da ? weiter() : hoerHalt('Dieser Browser hat keine Stimme zum Vorlesen. Probier es in Safari, Chrome oder Edge.'); }
+  }, 500);
+}
+function hoerSprung(d) {                                          // −1 Karte nochmal oder vorige, 0 Antwort sofort, 1 nächste Karte
+  const halt = S.halt; hoerStopp(); hoMeldung = '';
+  if (d === 0) { S.k = ablauf().findIndex(x => x.auf); S.halt = false; }
+  else if (d < 0) { if (S.k < 2 && S.i) S.i--; S.k = 0; }
+  else { S.k = 0; if (++S.i >= S.q.length) S.end = true; }
+  if (d && halt) S.halt = true; draw(); scrollTo(0, 0); if (!S.end && !S.halt) hoTimer = setTimeout(hoer, 120);   // direkt nach dem Abbrechen verschluckt Safari sonst den Satz
+}
+function hoerPause() { if (S.halt) { S.halt = false; hoMeldung = ''; draw(); hoer(); } else hoerHalt(); $('#ho-p')?.focus({ preventScroll: true }); }
+function drawHoeren() {                                           // der Rahmen bleibt stehen, damit Auswahlfelder beim Vorlesen offen bleiben
+  const c = card(S.q[S.i]); if (!c) { S.q.splice(S.i, 1); S.k = 0; if (S.i >= S.q.length) S.end = true; return draw(); }
+  const k = kapOf(c.kap), st = K.steps(c.a, c.q), h = hoSet(), x = ablauf()[S.k] || { auf: 0 }, denk = x.w && !x.auf; tint(k);
+  if (!$('#ho-p')) {
+    const wahl = (id, name, o) => `<label>${name}<select id="${id}">${o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+    main.innerHTML = `<section class="lern"><div class="ho-k"></div><div class="stapel"><article class="karte"></article></div>
+      <div class="unten"><p class="ho-m" role="status"></p><button class="link" id="ho-a">Antwort jetzt hören</button><div class="ho"><button class="btn leise" id="ho-z">Nochmal</button><button class="btn gross" id="ho-p"></button><button class="btn leise" id="ho-w">Nächste</button></div>
+      <div class="ho-s">${wahl('ho-d', 'Denkpause', [3, 5, 8, 12, 20].map(n => [n, n + ' Sek.']))}${wahl('ho-t', 'Tempo', [[0.85, 'langsam'], [1, 'normal'], [1.2, 'schnell']])}</div>
+      <p class="tasten">Leertaste: Pause, Pfeiltasten: vor und zurück</p></div></section>`;
+    $('#ho-d').value = h.pause; $('#ho-t').value = h.tempo;
+    $('#ho-d').onchange = e => store.set(HO, { ...hoSet(), pause: +e.target.value }); $('#ho-t').onchange = e => store.set(HO, { ...hoSet(), tempo: +e.target.value });
+    $('#ho-p').onclick = hoerPause; $('#ho-z').onclick = () => hoerSprung(-1); $('#ho-w').onclick = () => hoerSprung(1); $('#ho-a').onclick = () => hoerSprung(0);
+  }
+  $('.ho-k').innerHTML = leiste(S.i, S.q.length) + kapn(k);
+  $('.karte').innerHTML = `<h1 id="q">${esc(c.q)}</h1>${denk ? `<div class="denk"><p>Überleg selbst, die Antwort kommt gleich.</p><div class="bar" aria-hidden="true"><i class="${S.halt ? 'steht' : ''}" style="animation-duration:${x.w}ms"></i></div></div>` : ''}
+    ${x.auf ? `<ol class="steps">${st.map((s, i) => i < x.auf ? `<li class="${i === x.auf - 1 ? 'neu' : ''}"><span class="m">${s.n || ICON.ok}</span><span>${esc(s.t)}</span></li>` : '<li class="zu" aria-hidden="true"><span class="m"></span><i></i></li>').join('')}</ol>` : ''}`;
+  $('#ho-p').textContent = S.halt ? 'Weiter' : 'Pause'; $('.ho-m').textContent = hoMeldung; $('.ho-m').hidden = !hoMeldung; $('#ho-a').style.visibility = x.auf ? 'hidden' : '';
+  $('.steps .neu')?.scrollIntoView({ block: 'nearest' });
+}
 
 const PAIR = ['#CDEBDD', '#CFE3F5', '#FAEBB5', '#EBCDEB'];
 function drawPairs() {
@@ -1275,6 +1451,8 @@ function ende() {
     body = `<h1>${vonPkt(r.got, r.max)}</h1><p class="erg">Das sind ${r.pct} %${zeit ? `, geschrieben in ${zeit} von ${pl(S.min, 'Minute', 'Minuten')}` : ''}.${offen > 0 ? ` Zu ${pl(offen, 'Frage', 'Fragen')} bist du nicht mehr gekommen.` : ''}</p>
       <h2>${S.alt ? 'So lief es in den Aufgaben' : 'So lief es in den Kapiteln'}</h2><ul class="kerg">${r.kaps.map(x => `<li><span>${esc(S.alt ? `Aufgabe ${x.kap + 1}: ${klVon(S.alt).aufg[x.kap].t}` : split(kapOf(x.kap).name).t)}</span><span class="nr">${komma(x.got)} von ${komma(x.max)}</span><div class="bar" aria-hidden="true"><i style="width:${100 * x.got / x.max}%"></i></div></li>`).join('')}</ul>
       <p>${S.alt ? 'Karten, von denen du alles wusstest, bekommen einen Haken. Gelernte Karten mit Lücken kommen morgen wieder dran. Die Punkte sind deine eigene Einschätzung, eine offizielle Musterlösung gibt es hier nicht.' : 'Volle Punktzahl zählt für deinen Lernstand wie „Kann ich“, ein Teil wie „Wiederholen“, null Punkte wie „Kann ich gar nicht“.'}</p>`;
+  } else if (S.mode === 'hoeren') {
+    again = S.pool; body = `<h1>${karten(S.q.length)} angehört</h1><p style="margin-top:12px">Zuhören zählt nicht für deine Haken. Die gibt es bei den Karteikarten, wenn du die Antwort selbst weißt.</p>`;
   } else if (S.mode === 'karten') {
     const v = Object.values(S.res), n = r => v.filter(x => x === r).length, pn = planNow();
     again = Object.keys(S.res).filter(id => S.res[id] !== 'k');
@@ -1303,6 +1481,10 @@ addEventListener('keydown', e => {
     if (!open && (e.key === ' ' || e.key === 'Enter') && !onBtn) { e.preventDefault(); reveal(1); }
     if (open && '123'.includes(e.key)) grade('nwk'[e.key - 1]);
     if (e.key === 'z') undo();
+  }
+  if (S.mode === 'hoeren' && document.activeElement?.tagName !== 'SELECT') {
+    if (e.key === ' ' && !onBtn) { e.preventDefault(); hoerPause(); }
+    if (e.key === 'ArrowRight') hoerSprung(1); if (e.key === 'ArrowLeft') hoerSprung(-1);
   }
   if (S.mode === 'quiz') {
     if (S.pick === null && '1234'.includes(e.key)) { if (S.opts[S.i][e.key - 1]) choose(e.key - 1); }
@@ -1426,10 +1608,10 @@ function optionen() {
     <div><label for="o-exam">Klausurtermin</label><input class="feld" id="o-exam" type="date" ${edit ? '' : 'disabled'}></div>
     <div><label for="o-tag">Neue Karten pro Tag</label><input class="feld" id="o-tag" type="number" min="1" max="200" inputmode="numeric" placeholder="automatisch, zurzeit ${pn.auto}"><p class="hilfe">Leer lassen, dann rechnet die App selbst: Fünf Tage vor der Klausur sollst du jede Karte einmal gesehen haben.</p></div>
     <label class="ck"><input type="checkbox" id="o-steps"><span>Antworten Punkt für Punkt aufdecken</span></label>
-    <hr><div><h2>So zählen die Haken</h2><p>Weißt du eine Karte auf Anhieb, bekommt sie einen Haken, höchstens einen pro Tag. Drei Haken an drei verschiedenen Tagen heißt: sitzt. „Wiederholen“ behält die Haken, „Kann ich gar nicht“ löscht sie. Nach dem ersten Haken kommt die Karte nach zwei Tagen wieder, nach dem zweiten nach drei, danach nach fünf und mehr.</p><p>Neue Karten kommen in der Reihenfolge Stufe A, B, C. Quiz und Zuordnen geben keine Haken, Fehler dort setzen gelernte Karten aber zurück auf „wiederholen“.</p><p>In der Klausur formulierst du selbst, deshalb zählt sie wie die Karteikarten: alle Punkte geben einen Haken, ein Teil heißt „Wiederholen“, null Punkte „Kann ich gar nicht“.</p></div>
+    <hr><div><h2>So zählen die Haken</h2><p>Weißt du eine Karte auf Anhieb, bekommt sie einen Haken, höchstens einen pro Tag. Drei Haken an drei verschiedenen Tagen heißt: sitzt. „Wiederholen“ behält die Haken, „Kann ich gar nicht“ löscht sie. Nach dem ersten Haken kommt die Karte nach zwei Tagen wieder, nach dem zweiten nach drei, danach nach fünf und mehr.</p><p>Neue Karten kommen in der Reihenfolge Stufe A, B, C. Quiz, Zuordnen und Anhören geben keine Haken. Fehler im Quiz und beim Zuordnen setzen gelernte Karten zurück auf „wiederholen“.</p><p>In der Klausur formulierst du selbst, deshalb zählt sie wie die Karteikarten: alle Punkte geben einen Haken, ein Teil heißt „Wiederholen“, null Punkte „Kann ich gar nicht“.</p></div>
     <hr><div>${PWA ? `<h2>Karten und Lernstand</h2><p>Deine Karten sind vom ${new Date(OFF.t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}. Hast du sie online geändert oder dort gelernt, sichere online eine neue Karten-Datei und lies sie hier ein.</p><p>Andersherum genauso: Sichere hier deinen Lernstand und lies ihn online unter Optionen ein. Bei jeder Karte zählt die neuere Bewertung.</p>` : OFF ? '<h2>Lernstand mitnehmen</h2>' : ''}${PWA ? '' : OFF ? '<p>Dein Lernstand bleibt in diesem Browser gespeichert. Damit er auch online zählt, sichere ihn hier und lies die Datei online unter Optionen ein.</p>'
-      : '<h2>Offline am Laptop</h2><p>Die Offline-Datei enthält alle Karten und deinen Lernstand von jetzt. Öffne sie im Browser, dort läuft sie ohne Internet.</p><div class="row"><button class="btn" id="o-off">Offline-Datei herunterladen</button></div><p id="m-off" role="status" class="hilfe"></p></div><div><h2>Offline am iPhone</h2><p>Sichere die Karten-Datei und lies sie in der iPhone-App ein. Sie enthält auch deinen Lernstand von jetzt.</p><p>Ohne die App geht es so: Öffne den Karteikasten, solange du Internet hast, und lass die Seite offen. Lade sie unterwegs nicht neu.</p><div class="row"><button class="btn" id="o-kd">Karten-Datei sichern</button></div><p id="m-kd" role="status" class="hilfe"></p></div><div><h2>Offline Gelerntes übernehmen</h2><p>Sichere in der Offline-Datei oder in der iPhone-App unter Optionen deinen Lernstand und lies ihn hier ein. Bei jeder Karte zählt die neuere Bewertung.</p>'}
-      <div class="row">${OFF ? '<button class="btn" id="o-sich">Lernstand sichern</button>' : '<label class="btn datei">Lernstand einlesen<input class="sr" type="file" id="o-ein" accept=".json,.txt,application/json,text/plain"></label>'}${PWA ? `<label class="btn leise datei">Karten-Datei einlesen${KARTEN_FELD}</label>` : ''}</div><p id="o-msg" role="status" class="hilfe"></p>${PWA ? '<p id="bereit" class="hilfe"></p>' : ''}</div>
+      : '<h2>Offline am Laptop</h2><p>Die Offline-Datei enthält alle Karten und deinen Lernstand von jetzt. Öffne sie im Browser, dort läuft sie ohne Internet.</p><div class="row"><button class="btn" id="o-off">Offline-Datei herunterladen</button></div><p id="m-off" role="status" class="hilfe"></p></div><div><h2>Als App auf iPhone und Laptop</h2><p>Öffne <a href="https://adkm030.github.io/Karteikasten/" target="_blank" rel="noopener">adkm030.github.io/Karteikasten</a>, sichere hier die Karten-Datei und lies sie dort ein. Sie enthält auch deinen Lernstand von jetzt. Die App läuft ohne Internet und gleicht den Lernstand zwischen deinen Geräten ab, wenn du das dort unter Optionen einrichtest. Diese Seite hier macht beim Abgleich nicht mit.</p><p>Ohne die App geht es so: Öffne den Karteikasten, solange du Internet hast, und lass die Seite offen. Lade sie unterwegs nicht neu.</p><div class="row"><button class="btn" id="o-kd">Karten-Datei sichern</button></div><p id="m-kd" role="status" class="hilfe"></p></div><div><h2>Offline Gelerntes übernehmen</h2><p>Sichere in der Offline-Datei oder in der App unter Optionen deinen Lernstand und lies ihn hier ein. Bei jeder Karte zählt die neuere Bewertung.</p>'}
+      <div class="row">${OFF ? '<button class="btn" id="o-sich">Lernstand sichern</button>' : '<label class="btn datei">Lernstand einlesen<input class="sr" type="file" id="o-ein" accept=".json,.txt,application/json,text/plain"></label>'}${PWA ? `<label class="btn leise datei">Karten-Datei einlesen${KARTEN_FELD}</label>` : ''}</div><p id="o-msg" role="status" class="hilfe"></p>${PWA ? '<p id="bereit" class="hilfe"></p>' : ''}</div>${PWA ? `<hr><div>${agTeil()}</div>` : ''}
     <hr><div class="row"><button class="btn leise" id="o-reset">Lernstand in ${esc(f.name)} zurücksetzen</button>${edit ? '<button class="btn leise" id="o-del">Fach mit allen Karten löschen</button>' : ''}</div></div></div></section>`;
   $('#o-name').value = f.name; $('#o-exam').value = f.exam || ''; $('#o-tag').value = own; $('#o-steps').checked = set.steps;
   const sf = () => { const { id, ...d } = fach(); put('faecher/' + id, { ...d, name: $('#o-name').value.trim() || d.name, exam: $('#o-exam').value }); };
@@ -1441,8 +1623,8 @@ function optionen() {
     if (!window.KK_VORLAGE) return sag('Die Vorlage ist noch nicht geladen. Versuche es gleich noch einmal.', '#m-off');
     sag(await saveFile('Karteikasten-offline.html', offlineFile()) || 'Heruntergeladen. Öffne „Karteikasten-offline.html“ einmal zur Probe, solange du noch Internet hast.', '#m-off');
   });
-  $('#o-kd')?.addEventListener('click', async () => sag(await saveFile(`Karteikasten-Karten-${today()}.json`, kartenDatei()) || 'Gesichert. Lies die Datei jetzt in der iPhone-App ein.', '#m-kd'));
-  dateiWahl(); if (PWA) bereit();
+  $('#o-kd')?.addEventListener('click', async () => sag(await saveFile(`Karteikasten-Karten-${today()}.json`, kartenDatei()) || 'Gesichert. Lies die Datei jetzt in der App ein.', '#m-kd'));
+  dateiWahl(); if (PWA) { bereit(); agKnoepfe(); }
   $('#o-sich')?.addEventListener('click', async () => { sag(await saveFile(`Karteikasten-Lernstand-${today()}.json`, JSON.stringify({ karteikasten: 1, prog })) || (PWA ? 'Gesichert. Lies die Datei jetzt online unter Optionen ein.' : 'Gesichert. Die Datei liegt bei deinen Downloads.')); });
   $('#o-ein')?.addEventListener('change', async e => {
     const x = e.target.files[0]; e.target.value = ''; if (!x) return;
@@ -1458,8 +1640,8 @@ function optionen() {
 }
 
 // ---------- Start der Seite ----------
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ready && !S && view() === 'start') start(); });
-const go = d => { if (d?.S && !(d.S.mode === 'quiz' && !d.S.opts?.[0]?.[0]?.t)) S = d.S; if (d?.impText) impText = d.impText; if (d?.imp) imp = d.imp; boot(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hoerHalt(); if (agNeu) abgleich(); return; } if (ready && !S && view() === 'start') start(); if (ready) abgleich(); });
+const go = d => { if (d?.S && !(d.S.mode === 'quiz' && !d.S.opts?.[0]?.[0]?.t)) S = d.S; if (S?.mode === 'hoeren') S.halt = true; if (d?.impText) impText = d.impText; if (d?.imp) imp = d.imp; boot(); };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S, impText, imp }));
 hot?.ready ? hot.ready(go) : go(hot?.data);
