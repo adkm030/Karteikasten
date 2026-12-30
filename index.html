@@ -327,7 +327,7 @@ dialog fieldset .feld{min-height:76px}
 
 /* Anhören */
 .denk{margin-top:24px;color:var(--soft)}.denk .bar{margin-top:10px;height:10px;background:var(--line)}
-.denk .bar i{width:100%;background:var(--ink);transform-origin:left;animation:denk linear both}.denk .bar i.steht{animation:none;transform:scaleX(0)}
+.denk .bar i{width:100%;background:var(--ink);transform-origin:left;animation:denk linear both}.karte.steht .denk i{animation-play-state:paused}
 .ho-k{display:contents}
 @keyframes denk{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .ho{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:10px;align-items:center;width:100%;max-width:560px;margin:0 auto}
@@ -748,26 +748,18 @@ const K = (() => {
     return { docs, missing, st, lost };
   }
 
-  // ---------- Vorlesen ----------
-  // Zeichen und Abkürzungen in Wörter umschreiben, die eine Stimme richtig liest
-  const KURZ = [['z\\. ?B\\.', 'zum Beispiel'], ['d\\. ?h\\.', 'das heißt'], ['u\\. ?a\\.', 'unter anderem'], ['bzw\\.', 'beziehungsweise'], ['vs\\.', 'gegen'], ['ca\\.', 'circa'], ['usw\\.', 'und so weiter'], ['ggf\\.', 'gegebenenfalls'], ['Mio\\.', 'Millionen'], ['Mrd\\.', 'Milliarden'], ['v\\.(?= [A-ZÄÖÜ])', 'von']]
-    .map(([a, b]) => [new RegExp('(^|[^A-Za-zÄÖÜäöüß])' + a, 'g'), '$1' + b]);
-  const ZEICHEN = [[/[„“”"‚‘«»]/g, ''], [/₂/g, '2'], [/\b([A-Za-z])\(([A-Z])\)/g, '$1 von $2'], [/(von [A-Z]) =/g, '$1 ist gleich'], [/ = /g, ' heißt '],
-    [/([−-]?\d+)\/([−-]?\d+)/g, '$1 zu $2'], [/\b([A-Z])\/([A-Z])\b/g, '$1 $2'], [/([a-zäöüß])\/(?=[A-ZÄÖÜ])/g, '$1 und '], [/([a-zäöüß])\/(?=[a-zäöüß])/g, '$1 oder '],
-    [/([A-Za-zÄÖÜäöüß-]+) ↓/g, 'weniger $1'], [/([A-Za-zÄÖÜäöüß-]+) ↑/g, 'mehr $1'], [/^\s*→/g, 'dann '], [/ ?→/g, ', dann '], [/(\d) ?– ?(?=\d)/g, '$1 bis '], [/ ?– /g, ', '],
-    [/− ok\b/g, '− O K'], [/−/g, ' minus '], [/ \+ /g, ' plus '], [/ · /g, ' mal '], [/ > /g, ' größer als '], [/ < /g, ' kleiner als '], [/≥/g, ' größer oder gleich '], [/≤/g, ' kleiner oder gleich '], [/≠/g, ' ungleich '],
-    [/ ?%/g, (m, i, t) => (t[i - 1] === '-' ? '' : ' ') + 'Prozent'], [/€/g, 'Euro'], [/&/g, ' und '], [/\bHO\b/g, 'Homo Oeconomicus']];
-  const sprich = t => [...KURZ, ...ZEICHEN].reduce((s, [a, b]) => s.replace(a, b), String(t ?? '')).replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ ([.,;:)])/g, '$1').trim();
-  const ORD = ['Erstens', 'Zweitens', 'Drittens', 'Viertens', 'Fünftens', 'Sechstens', 'Siebtens', 'Achtens'];
-  // Ablauf einer Karte: { t: Satz, auf: so viele Punkte sind sichtbar } oder { w: Pause in ms, auf }
-  function hoer(c, pause) {
-    const st = steps(c.a, c.q), satz = (t, auf) => sprich(t).replace(/([.!?;]) /g, '$1\n').split('\n').filter(Boolean).map(t => ({ t, auf }));
-    return [...satz(c.q, 0), { w: pause * 1000, auf: 0 }, ...st.flatMap((s, i) => [...satz((s.n && st.length > 1 && ORD[i] ? ORD[i] + ', ' : '') + s.t, i + 1), { w: i + 1 < st.length ? 500 : 2000, auf: i + 1 }])];
+  // ---------- Anhören ----------
+  // Die Aufnahmen entstehen vorab mit werkzeug/ton-texte.js und werkzeug/ton-aufnehmen.py: eine je Frage und eine je Punkt
+  const tonKenn = c => { let a = 0x811c9dc5, b = 0x1b873593; for (const z of c.q + '\n' + c.a) { const n = z.codePointAt(0); a = Math.imul(a ^ n, 0x01000193); b = Math.imul(b ^ n, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };   // ändert sich mit dem Text, dann passt die Aufnahme nicht mehr
+  // Ablauf einer Karte: { c: Nummer der Aufnahme, auf: so viele Punkte sind sichtbar } oder { w: Pause in ms, auf }
+  const hoer = (c, pause) => { const n = steps(c.a, c.q).length; return [{ c: 0, auf: 0 }, { w: pause * 1000, auf: 0 }, ...Array.from({ length: n }, (_, i) => [{ c: i + 1, auf: i + 1 }, { w: i + 1 < n ? 500 : 2000, auf: i + 1 }]).flat()]; };
+  function tonFile(s) {                                            // Ton-Datei prüfen: { karte: { h: Kennung, c: [base64-MP3] } } oder null
+    let d; try { d = JSON.parse(s); } catch { return null; }
+    if (d?.karteikasten !== 1 || !d.ton || typeof d.ton !== 'object') return null;
+    const ok = Object.entries(d.ton).filter(([id, x]) => /^[\w-]{1,80}$/.test(id) && typeof x?.h === 'string' && Array.isArray(x.c) && x.c.length && x.c.every(b => typeof b === 'string' && /^[A-Za-z0-9+/=]+$/.test(b)));
+    return ok.length ? Object.fromEntries(ok) : null;
   }
-  function stimme(v) {                                             // Stimmen auf dem Gerät brauchen kein Internet, deshalb zuerst
-    const w = x => (x.localService ? 4 : 0) + (/premium|enhanced|erweitert|natural/i.test(x.name) ? 2 : 0) + (/^de.DE/i.test(x.lang) ? 1 : 0);
-    return [...v].filter(x => /^de\b|^de_/i.test(x.lang)).sort((a, b) => w(b) - w(a))[0] || null;
-  }
+  const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 
   // ---------- Abgleich ----------
   function fusion(a, b) {                                          // zwei Lernstände { fach: { karte: p } }: je Karte zählt die neuere Bewertung
@@ -779,7 +771,7 @@ const K = (() => {
   const zu64 = s => { const b = new TextEncoder().encode(s); let r = ''; for (let i = 0; i < b.length; i += 8190) r += btoa(String.fromCharCode(...b.subarray(i, i + 8190))); return r; };   // 8190 ist durch 3 teilbar, so passen die Stücke aneinander
   const von64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
 
-  return { PALETTE, EMPTY, iso, parse, add, diff, rate, status, plan, steps, short, overlap, shuffle, wrong, options, marks, standFile, cardFile, exam, score, examRate, examPoints, exams, bild, bildTeile, skizze, weak, sprich, hoer, stimme, fusion, weiter, zu64, von64, core, groups, unzip, docxBlocks, htmlBlocks, textBlocks, chapters, merge, norm, TOO_CLOSE };
+  return { PALETTE, EMPTY, iso, parse, add, diff, rate, status, plan, steps, short, overlap, shuffle, wrong, options, marks, standFile, cardFile, exam, score, examRate, examPoints, exams, bild, bildTeile, skizze, weak, hoer, tonKenn, tonFile, bytes, fusion, weiter, zu64, von64, core, groups, unzip, docxBlocks, htmlBlocks, textBlocks, chapters, merge, norm, TOO_CLOSE };
 })();
 if (typeof module !== 'undefined') module.exports = K;
 </script>
@@ -974,7 +966,15 @@ function takeCards(s, name) {                                           // iPhon
   Object.assign(OFF, d, { prog: {} }); sel.clear(); find = { t: '', k: '', w: find.w }; ladeOffline(p || {});
   location.hash = '#start'; route(); note(`${karten(all().length)} in ${esc(fach().name)} eingelesen.`); abgleich(); return '';
 }
-const dateiWahl = () => $('#o-karten')?.addEventListener('change', async e => { const x = e.target.files[0]; e.target.value = ''; if (x) { const t = takeCards(await x.text(), x.name); if (t) $('#o-msg').textContent = t; } });
+const istTon = s => /^\s*\{\s*"karteikasten"\s*:\s*1\s*,\s*"ton"\s*:/.test(s.slice(0, 80));
+async function nimmDatei(e, feld) {
+  const x = e.target.files[0], sag = t => { const m = $(feld); if (m) m.textContent = t; }; e.target.value = ''; if (!x) return; sag('Ich lese die Datei …');
+  const s = await x.text(); let t;
+  if (istTon(s)) { t = await tonEinlesen(s); if (!t) return sag(fach() ? 'Eingelesen. Auf der Startseite findest du unten „Anhören“.' : 'Die Aufnahmen sind drin. Jetzt fehlt noch die Karten-Datei.'); }
+  else t = feld === '#ton-msg' ? 'Das ist keine Ton-Datei. Ihr Name beginnt mit „Karteikasten-Ton“.' : takeCards(s, x.name);
+  sag(t);
+}
+const dateiWahl = () => { $('#o-karten')?.addEventListener('change', e => nimmDatei(e, '#o-msg')); $('#o-ton')?.addEventListener('change', e => nimmDatei(e, '#ton-msg')); if ($('#ton-stand')) tonStand(); };
 async function bereit() {                                         // sagt, ob die App ohne Netz starten kann
   const p = $('#bereit'); if (!p) return;
   if (!navigator.serviceWorker) { p.textContent = 'Dieser Browser kann die App nicht auf dem Gerät speichern.'; return; }
@@ -1109,7 +1109,7 @@ function start() {
   </div></section>
   <div class="start"><div class="wrap"><div class="was" id="wahl"></div>
     <label><span class="sr">Welche Karten</span><select id="was"><option value="alle">alle Karten</option><option value="unsicher">nur unsichere</option><option value="gesehen">nur schon gelernte</option><option value="neu">nur neue</option>${list.some(c => c.b?.z) ? '<option value="skizze">nur Skizzen</option>' : ''}</select></label>
-    <div class="modi"><button class="btn" data-m="karten">Karten</button><button class="btn" data-m="quiz">Quiz</button><button class="btn" data-m="paare">Zuordnen</button><button class="btn" data-m="klausur">Klausur</button>${TON ? '<button class="btn" data-m="hoeren">Anhören</button>' : ''}</div></div></div>`;
+    <div class="modi"><button class="btn" data-m="karten">Karten</button><button class="btn" data-m="quiz">Quiz</button><button class="btn" data-m="paare">Zuordnen</button><button class="btn" data-m="klausur">Klausur</button><button class="btn" data-m="hoeren">Anhören</button></div></div></div>`;
   agZeigen();
   $('#was').value = was; if (!$('#was').value) { was = 'alle'; $('#was').value = was; } $('#was').onchange = e => { was = e.target.value; wahl(); };
   $('#kl-weiter')?.addEventListener('click', () => { S = alt; if (S.rest !== null && S.phase !== 'pruefen') S.endAt = Date.now() + S.rest; note(''); route(); scrollTo(0, 0); });
@@ -1155,7 +1155,7 @@ function begin(mode, cards, isPlan) {
   if (mode === 'quiz') nextQuiz(cards);
   if (mode === 'paare') { S.g = K.groups(cards, 3).map(g => g.map(c => c.id)); if (!S.g.length) { S = null; return note('Für „Zuordnen“ brauche ich vier Karten mit deutlich verschiedenen Antworten. Wähle ein Kapitel dazu.'); } S.q = S.g.flat(); layPairs(); }
   if (mode === 'hoeren') { S.q = K.shuffle(pool); S.k = 0; S.halt = false; }
-  note(''); route(); scrollTo(0, 0); if (mode === 'hoeren') hoer();
+  note(''); route(); scrollTo(0, 0); if (mode === 'hoeren') hoerStart();
 }
 function nextQuiz(cards) {                                        // zehn Fragen, unsichere Karten kommen eher dran
   const src = all(), w = c => Math.random() - (unsure(c) ? 0.35 : 0);
@@ -1232,48 +1232,85 @@ function choose(i) { S.pick = i; if (!S.opts[S.i][i].ok) flag(S.q[S.i]); draw();
 function nextQ() { S.pick = null; S.i++; if (S.i >= S.q.length) S.end = true; draw(); scrollTo(0, 0); }
 
 // ---------- Anhören ----------
-// Frage, Denkpause, Antwort Punkt für Punkt. S.i = Karte, S.k = Stelle im Ablauf aus K.hoer. Zählt nicht für den Lernstand.
-const TON = window.speechSynthesis && window.SpeechSynthesisUtterance ? speechSynthesis : null, HO = 'kk-hoeren';
-let hoLauf = 0, hoTimer = 0, hoWacht = 0, hoSatz = null, hoSperre = null, hoMeldung = '';
+// Frage, Denkpause, Antwort Punkt für Punkt, aus fertigen Aufnahmen. S.i = Karte, S.k = Stelle im Ablauf aus K.hoer. Zählt nicht für den Lernstand.
+// Auch die Pausen sind Ton (Stille), deshalb läuft alles über ein einziges Audio-Element: Das iPhone erlaubt nach dem ersten Tippen nur diesem das Weiterspielen.
+// Aufnahmen: online als ton/<kapitel>.json neben der Seite, in der App und der Offline-Datei aus der Ton-Datei in IndexedDB.
+const HO = 'kk-hoeren', hoTon = new Audio(), hoDaten = new Map();
+let hoLauf = 0, hoSperre = null, hoMeldung = '', hoUrl = '';
 const hoSet = () => ({ pause: 8, tempo: 1, ...store.get(HO) });
 const ablauf = () => K.hoer(card(S.q[S.i]), hoSet().pause);
-TON?.getVoices();                                                 // stößt das Laden der Stimmen an
-function hoerStopp() { hoLauf++; clearTimeout(hoTimer); clearInterval(hoWacht); TON?.cancel(); hoSperre?.release?.().catch(() => {}); hoSperre = null; }
-function hoerHalt(t = '') { if (S?.mode !== 'hoeren' || S.end || S.halt) return; hoerStopp(); S.halt = true; hoMeldung = t; draw(); }
-async function wachBleiben() {                                    // sonst geht der Bildschirm aus und die Stimme verstummt
+function tonLager(art, fn) {                                      // eine Aktion im Speicher für Aufnahmen
+  return new Promise((ja, nein) => {
+    const o = indexedDB.open('kk-ton', 1); o.onupgradeneeded = () => o.result.createObjectStore('karten'); o.onerror = () => nein(o.error);
+    o.onsuccess = () => { const d = o.result, t = d.transaction('karten', art), q = fn(t.objectStore('karten')); t.oncomplete = () => { d.close(); ja(q?.result); }; t.onerror = t.onabort = () => { d.close(); nein(t.error); }; };
+  });
+}
+async function tonHolen(cards) {                                  // legt die Aufnahmen der Karten in hoDaten bereit
+  const fehlt = cards.filter(c => !hoDaten.has(c.id)); if (!fehlt.length) return;
+  if (OFF) return void await Promise.all(fehlt.map(async c => { const x = await tonLager('readonly', l => l.get(c.id)); if (x) hoDaten.set(c.id, x); }));
+  await Promise.all([...new Set(fehlt.map(c => c.kap))].map(async k => {
+    const a = await fetch(`ton/${encodeURIComponent(k)}.json`); if (a.status === 404) return; if (!a.ok) throw new Error('ton');
+    for (const [id, x] of Object.entries(K.tonFile(await a.text()) || {})) hoDaten.set(id, { h: x.h, c: x.c.map(K.bytes) });
+  }));
+}
+const tonPasst = c => { const x = hoDaten.get(c.id); return x?.h === K.tonKenn(c) && x.c.length === K.steps(c.a, c.q).length + 1; };
+async function tonEinlesen(s) {
+  const d = K.tonFile(s); if (!d) return 'Diese Ton-Datei ist beschädigt. Lade sie noch einmal herunter.';
+  try { await tonLager('readwrite', l => { l.clear(); for (const [id, x] of Object.entries(d)) l.put({ h: x.h, c: x.c.map(K.bytes) }, id); }); } catch { return 'Die Aufnahmen passen nicht in den Speicher dieses Geräts.'; }
+  hoDaten.clear(); navigator.storage?.persist?.(); await tonStand(); return '';
+}
+async function tonStand() {
+  const m = $('#ton-stand'); if (!m) return; let n = 0; try { n = await tonLager('readonly', l => l.count()); } catch { /* bleibt 0 */ }
+  m.textContent = n ? `Aufnahmen für ${karten(n)} sind auf diesem Gerät.` : 'Auf diesem Gerät sind noch keine Aufnahmen.';
+}
+function stille(ms) {                                             // WAV ohne Ton, 8 Bit, 8 kHz
+  const n = Math.round(ms * 8), b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), t = (o, s) => [...s].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+  t(0, 'RIFF'); v.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); t(36, 'data'); v.setUint32(40, n, true);
+  return new Blob([b], { type: 'audio/wav' });
+}
+function tonAb(blob, tempo) { const alt = hoUrl; hoTon.src = hoUrl = URL.createObjectURL(blob); hoTon.defaultPlaybackRate = hoTon.playbackRate = tempo; if (alt) URL.revokeObjectURL(alt); return hoTon.play(); }
+const MS = navigator.mediaSession, MS_KNOPF = { play: () => S?.halt && hoerPause(), pause: () => hoerHalt(), nexttrack: () => hoerSprung(1), previoustrack: () => hoerSprung(-1) };
+function hoerKnoepfe(an) { if (MS) for (const [k, f] of Object.entries(MS_KNOPF)) try { MS.setActionHandler(k, an ? f : null); } catch { /* kennt nicht jeder Browser */ } }   // Kopfhörer und Sperrbildschirm
+function hoerRuhe() { hoLauf++; hoTon.pause(); hoSperre?.release?.().catch(() => {}); hoSperre = null; }
+function hoerStopp() { if (S?.mode !== 'hoeren') return; hoerRuhe(); hoTon.removeAttribute('src'); hoDaten.clear(); hoerKnoepfe(false); }
+function hoerHalt(t = '') { if (S?.mode !== 'hoeren' || S.end || S.halt || S.laedt) return; hoerRuhe(); S.halt = true; hoMeldung = t; draw(); }
+async function wachBleiben() {                                    // hält den Bildschirm an, solange vorgelesen wird
   if (hoSperre) return; const p = hoSperre = {};
   try { const w = await navigator.wakeLock.request('screen'); if (hoSperre === p) hoSperre = w; else w.release(); } catch { /* dann dunkelt der Bildschirm normal ab */ }
 }
-function hoer() {
-  if (S?.mode !== 'hoeren' || S.end || S.halt) return;
-  const nr = ++hoLauf, ab = ablauf(), x = ab[S.k]; clearTimeout(hoTimer); clearInterval(hoWacht); wachBleiben();
-  const weiter = () => {
+async function hoerStart() {                                      // läuft direkt im Tippen, damit das iPhone den Ton freigibt
+  const s = S; tonAb(stille(200), 1).catch(() => {}); hoTon.onended = null; s.laedt = true; hoMeldung = ''; draw();
+  let t = ''; try { await tonHolen(s.q.map(card).filter(Boolean)); } catch { t = 'Die Aufnahmen lassen sich gerade nicht laden. Prüfe deine Internetverbindung.'; }
+  if (S !== s) return; s.laedt = false;
+  const da = s.q.filter(id => { const c = card(id); return c && tonPasst(c); }), ohne = s.q.length - da.length;
+  if (!da.length) { quit(); return note(t || (OFF ? 'Zum Anhören brauchst du die Ton-Datei. Lies sie unter Optionen ein.' : 'Für diese Karten gibt es noch keine Aufnahmen.')); }
+  s.q = s.pool = da; if (ohne) note(`${karten(ohne)} ohne passende Aufnahme lasse ich aus.`);
+  hoerKnoepfe(true); draw(); hoer();
+}
+function hoer(weiter) {                                           // spielt die aktuelle Stelle, weiter = mitten im Satz fortsetzen
+  if (S?.mode !== 'hoeren' || S.end || S.halt || S.laedt) return;
+  const nr = ++hoLauf, ab = ablauf(), x = ab[S.k], c = card(S.q[S.i]), h = hoSet(); wachBleiben();
+  hoTon.onended = () => {
     if (nr !== hoLauf) return; const i = S.i, y = ab[++S.k];
-    if (!y) { S.k = 0; if (++S.i >= S.q.length) { S.end = true; hoerStopp(); draw(); return scrollTo(0, 0); } }
-    if (S.i !== i || y.auf !== x.auf || y.w || x.w) draw(); if (S.i !== i) scrollTo(0, 0); hoer();
+    if (!y) { S.k = 0; if (++S.i >= S.q.length) { hoerStopp(); S.end = true; draw(); return scrollTo(0, 0); } }
+    draw(); if (S.i !== i) scrollTo(0, 0); hoer();
   };
-  if (x.w) { hoTimer = setTimeout(weiter, x.w); return; }
-  const u = hoSatz = new SpeechSynthesisUtterance(x.t), v = K.stimme(TON.getVoices()), h = hoSet(); let da = false, still = 0;
-  u.lang = 'de-DE'; if (v) u.voice = v; u.rate = h.tempo;
-  u.onstart = () => { da = true; }; u.onend = weiter;
-  u.onerror = e => { if (nr === hoLauf) hoerHalt(e.error === 'interrupted' || e.error === 'canceled' ? '' : 'Das Vorlesen wurde unterbrochen. Tippe auf „Weiter“.'); };
-  TON.speak(u);
-  hoWacht = setInterval(() => {                                   // manche Browser melden das Ende nicht
-    if (nr !== hoLauf) return; still = TON.speaking || TON.pending ? 0 : still + 1;
-    if (still >= 4) { clearInterval(hoWacht); da ? weiter() : hoerHalt('Dieser Browser hat keine Stimme zum Vorlesen. Probier es in Safari, Chrome oder Edge.'); }
-  }, 500);
+  hoTon.onpause = () => { if (nr === hoLauf && hoTon.paused && !hoTon.ended) hoerHalt(); };   // Anruf, Kopfhörer abgezogen; paused: das Signal der vorigen Aufnahme kommt manchmal erst jetzt
+  if (MS && !S.k) try { MS.metadata = new MediaMetadata({ title: c.q, artist: 'Karteikasten', album: split(kapOf(c.kap).name).t }); } catch { /* nur Anzeige */ }
+  (weiter && hoTon.src && !hoTon.ended ? hoTon.play() : tonAb(x.w ? stille(x.w) : new Blob([hoDaten.get(c.id).c[x.c]], { type: 'audio/mpeg' }), x.w ? 1 : h.tempo))
+    .catch(e => { if (nr === hoLauf && e?.name !== 'AbortError') hoerHalt('Der Ton lässt sich gerade nicht abspielen. Tippe auf „Weiter“.'); });
 }
 function hoerSprung(d) {                                          // −1 Karte nochmal oder vorige, 0 Antwort sofort, 1 nächste Karte
-  const halt = S.halt; hoerStopp(); hoMeldung = '';
+  if (S?.mode !== 'hoeren' || S.end || S.laedt) return; hoerRuhe(); hoMeldung = '';
   if (d === 0) { S.k = ablauf().findIndex(x => x.auf); S.halt = false; }
-  else if (d < 0) { if (S.k < 2 && S.i) S.i--; S.k = 0; }
-  else { S.k = 0; if (++S.i >= S.q.length) S.end = true; }
-  if (d && halt) S.halt = true; draw(); scrollTo(0, 0); if (!S.end && !S.halt) hoTimer = setTimeout(hoer, 120);   // direkt nach dem Abbrechen verschluckt Safari sonst den Satz
+  else if (d < 0) { if (S.k < 1 && S.i) S.i--; S.k = 0; }
+  else { S.k = 0; if (++S.i >= S.q.length) { hoerStopp(); S.end = true; } }
+  hoTon.removeAttribute('src'); draw(); scrollTo(0, 0); hoer();
 }
-function hoerPause() { if (S.halt) { S.halt = false; hoMeldung = ''; draw(); hoer(); } else hoerHalt(); $('#ho-p')?.focus({ preventScroll: true }); }
+function hoerPause() { if (S.laedt) return; if (S.halt) { S.halt = false; hoMeldung = ''; draw(); hoer(true); } else hoerHalt(); $('#ho-p')?.focus({ preventScroll: true }); }
 function drawHoeren() {                                           // der Rahmen bleibt stehen, damit Auswahlfelder beim Vorlesen offen bleiben
   const c = card(S.q[S.i]); if (!c) { S.q.splice(S.i, 1); S.k = 0; if (S.i >= S.q.length) S.end = true; return draw(); }
-  const k = kapOf(c.kap), st = K.steps(c.a, c.q), h = hoSet(), x = ablauf()[S.k] || { auf: 0 }, denk = x.w && !x.auf; tint(k);
+  const k = kapOf(c.kap), st = K.steps(c.a, c.q), h = hoSet(), x = ablauf()[S.k] || { auf: 0 }, denk = x.w && !x.auf, zu = S.halt || S.laedt; tint(k);
   if (!$('#ho-p')) {
     const wahl = (id, name, o) => `<label>${name}<select id="${id}">${o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
     main.innerHTML = `<section class="lern"><div class="ho-k"></div><div class="stapel"><article class="karte"></article></div>
@@ -1285,10 +1322,11 @@ function drawHoeren() {                                           // der Rahmen 
     $('#ho-p').onclick = hoerPause; $('#ho-z').onclick = () => hoerSprung(-1); $('#ho-w').onclick = () => hoerSprung(1); $('#ho-a').onclick = () => hoerSprung(0);
   }
   $('.ho-k').innerHTML = leiste(S.i, S.q.length) + kapn(k);
-  $('.karte').innerHTML = `<h1 id="q">${esc(c.q)}</h1>${denk ? `<div class="denk"><p>Überleg selbst, die Antwort kommt gleich.</p><div class="bar" aria-hidden="true"><i class="${S.halt ? 'steht' : ''}" style="animation-duration:${x.w}ms"></i></div></div>` : ''}
+  const bild = S.i + '.' + x.auf + '.' + !!denk + '.' + c.id; $('.karte').classList.toggle('steht', !!zu);
+  if ($('.karte').dataset.b !== bild) { $('.karte').dataset.b = bild; $('.karte').innerHTML = `<h1 id="q">${esc(c.q)}</h1>${denk ? `<div class="denk"><p>Überleg selbst, die Antwort kommt gleich.</p><div class="bar" aria-hidden="true"><i style="animation-duration:${x.w}ms"></i></div></div>` : ''}
     ${x.auf ? `<ol class="steps">${st.map((s, i) => i < x.auf ? `<li class="${i === x.auf - 1 ? 'neu' : ''}"><span class="m">${s.n || ICON.ok}</span><span>${esc(s.t)}</span></li>` : '<li class="zu" aria-hidden="true"><span class="m"></span><i></i></li>').join('')}</ol>` : ''}`;
-  $('#ho-p').textContent = S.halt ? 'Weiter' : 'Pause'; $('.ho-m').textContent = hoMeldung; $('.ho-m').hidden = !hoMeldung; $('#ho-a').style.visibility = x.auf ? 'hidden' : '';
-  $('.steps .neu')?.scrollIntoView({ block: 'nearest' });
+  $('.steps .neu')?.scrollIntoView({ block: 'nearest' }); }
+  $('#ho-p').textContent = S.laedt ? 'Lädt …' : S.halt ? 'Weiter' : 'Pause'; for (const b of ['p', 'z', 'w', 'a']) $('#ho-' + b).disabled = !!S.laedt; $('.ho-m').textContent = hoMeldung; $('.ho-m').hidden = !hoMeldung; $('#ho-a').style.visibility = x.auf ? 'hidden' : '';
 }
 
 const PAIR = ['#CDEBDD', '#CFE3F5', '#FAEBB5', '#EBCDEB'];
@@ -1611,7 +1649,7 @@ function optionen() {
     <hr><div><h2>So zählen die Haken</h2><p>Weißt du eine Karte auf Anhieb, bekommt sie einen Haken, höchstens einen pro Tag. Drei Haken an drei verschiedenen Tagen heißt: sitzt. „Wiederholen“ behält die Haken, „Kann ich gar nicht“ löscht sie. Nach dem ersten Haken kommt die Karte nach zwei Tagen wieder, nach dem zweiten nach drei, danach nach fünf und mehr.</p><p>Neue Karten kommen in der Reihenfolge Stufe A, B, C. Quiz, Zuordnen und Anhören geben keine Haken. Fehler im Quiz und beim Zuordnen setzen gelernte Karten zurück auf „wiederholen“.</p><p>In der Klausur formulierst du selbst, deshalb zählt sie wie die Karteikarten: alle Punkte geben einen Haken, ein Teil heißt „Wiederholen“, null Punkte „Kann ich gar nicht“.</p></div>
     <hr><div>${PWA ? `<h2>Karten und Lernstand</h2><p>Deine Karten sind vom ${new Date(OFF.t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}. Hast du sie online geändert oder dort gelernt, sichere online eine neue Karten-Datei und lies sie hier ein.</p><p>Andersherum genauso: Sichere hier deinen Lernstand und lies ihn online unter Optionen ein. Bei jeder Karte zählt die neuere Bewertung.</p>` : OFF ? '<h2>Lernstand mitnehmen</h2>' : ''}${PWA ? '' : OFF ? '<p>Dein Lernstand bleibt in diesem Browser gespeichert. Damit er auch online zählt, sichere ihn hier und lies die Datei online unter Optionen ein.</p>'
       : '<h2>Offline am Laptop</h2><p>Die Offline-Datei enthält alle Karten und deinen Lernstand von jetzt. Öffne sie im Browser, dort läuft sie ohne Internet.</p><div class="row"><button class="btn" id="o-off">Offline-Datei herunterladen</button></div><p id="m-off" role="status" class="hilfe"></p></div><div><h2>Als App auf iPhone und Laptop</h2><p>Öffne <a href="https://adkm030.github.io/Karteikasten/" target="_blank" rel="noopener">adkm030.github.io/Karteikasten</a>, sichere hier die Karten-Datei und lies sie dort ein. Sie enthält auch deinen Lernstand von jetzt. Die App läuft ohne Internet und gleicht den Lernstand zwischen deinen Geräten ab, wenn du das dort unter Optionen einrichtest. Diese Seite hier macht beim Abgleich nicht mit.</p><p>Ohne die App geht es so: Öffne den Karteikasten, solange du Internet hast, und lass die Seite offen. Lade sie unterwegs nicht neu.</p><div class="row"><button class="btn" id="o-kd">Karten-Datei sichern</button></div><p id="m-kd" role="status" class="hilfe"></p></div><div><h2>Offline Gelerntes übernehmen</h2><p>Sichere in der Offline-Datei oder in der App unter Optionen deinen Lernstand und lies ihn hier ein. Bei jeder Karte zählt die neuere Bewertung.</p>'}
-      <div class="row">${OFF ? '<button class="btn" id="o-sich">Lernstand sichern</button>' : '<label class="btn datei">Lernstand einlesen<input class="sr" type="file" id="o-ein" accept=".json,.txt,application/json,text/plain"></label>'}${PWA ? `<label class="btn leise datei">Karten-Datei einlesen${KARTEN_FELD}</label>` : ''}</div><p id="o-msg" role="status" class="hilfe"></p>${PWA ? '<p id="bereit" class="hilfe"></p>' : ''}</div>${PWA ? `<hr><div>${agTeil()}</div>` : ''}
+      <div class="row">${OFF ? '<button class="btn" id="o-sich">Lernstand sichern</button>' : '<label class="btn datei">Lernstand einlesen<input class="sr" type="file" id="o-ein" accept=".json,.txt,application/json,text/plain"></label>'}${PWA ? `<label class="btn leise datei">Karten-Datei einlesen${KARTEN_FELD}</label>` : ''}</div><p id="o-msg" role="status" class="hilfe"></p>${PWA ? '<p id="bereit" class="hilfe"></p>' : ''}</div>${OFF ? '<hr><div><h2>Aufnahmen zum Anhören</h2><p id="ton-stand" role="status"></p><p>Die Ton-Datei enthält deine Karten als Aufnahme. Du liest sie auf jedem Gerät einmal ein, danach läuft „Anhören“ auch ohne Internet.</p><div class="row"><label class="btn datei">Ton-Datei einlesen<input class="sr" type="file" id="o-ton" accept=".json,.txt,application/json,text/plain"></label></div><p id="ton-msg" role="status" class="hilfe"></p></div>' : ''}${PWA ? `<hr><div>${agTeil()}</div>` : ''}
     <hr><div class="row"><button class="btn leise" id="o-reset">Lernstand in ${esc(f.name)} zurücksetzen</button>${edit ? '<button class="btn leise" id="o-del">Fach mit allen Karten löschen</button>' : ''}</div></div></div></section>`;
   $('#o-name').value = f.name; $('#o-exam').value = f.exam || ''; $('#o-tag').value = own; $('#o-steps').checked = set.steps;
   const sf = () => { const { id, ...d } = fach(); put('faecher/' + id, { ...d, name: $('#o-name').value.trim() || d.name, exam: $('#o-exam').value }); };
@@ -1640,8 +1678,8 @@ function optionen() {
 }
 
 // ---------- Start der Seite ----------
-document.addEventListener('visibilitychange', () => { if (document.hidden) { hoerHalt(); if (agNeu) abgleich(); return; } if (ready && !S && view() === 'start') start(); if (ready) abgleich(); });
-const go = d => { if (d?.S && !(d.S.mode === 'quiz' && !d.S.opts?.[0]?.[0]?.t)) S = d.S; if (S?.mode === 'hoeren') S.halt = true; if (d?.impText) impText = d.impText; if (d?.imp) imp = d.imp; boot(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (agNeu) abgleich(); return; } if (ready && !S && view() === 'start') start(); if (ready) abgleich(); });
+const go = d => { if (d?.S && !(d.S.mode === 'quiz' && !d.S.opts?.[0]?.[0]?.t)) S = d.S; if (S?.mode === 'hoeren') S = null; if (d?.impText) impText = d.impText; if (d?.imp) imp = d.imp; boot(); };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S, impText, imp }));
 hot?.ready ? hot.ready(go) : go(hot?.data);
