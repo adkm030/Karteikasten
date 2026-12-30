@@ -142,6 +142,8 @@ body.run{background:var(--c)}
 .leiste .bar{flex:1;height:12px}
 .leiste .nr{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .kapn{margin:18px 2px 0;font-weight:500;font-size:15px}
+.kern{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:10px;background:var(--ink);color:#fff;font:600 13px/1.5 Figtree,sans-serif;vertical-align:1px}
+.kern.rand{background:none;color:var(--soft);box-shadow:inset 0 0 0 1.5px var(--line)}
 .stapel{position:relative;margin:12px 0 24px;flex:1;display:flex}
 .stapel::before,.stapel::after{content:"";position:absolute;inset:auto 14px -8px;height:40px;background:#ffffffb0;border-radius:20px}
 .stapel::after{inset:auto 28px -16px;background:#ffffff70}
@@ -406,9 +408,11 @@ const K = (() => {
     const auto = window ? Math.ceil((fresh.length + firstToday) / window) : 15;
     const quota = perDay || auto;
     const rank = c => 'ABC'.includes(c.level) && c.level ? 'ABC'.indexOf(c.level) : 1;
-    fresh.sort((a, b) => rank(a) - rank(b));                                    // stabil: Kapitelreihenfolge bleibt
+    const g = (a, b) => (b.g || 0) - (a.g || 0);                                // Kernkarten zuerst, Randkarten zuletzt
+    fresh.sort((a, b) => rank(a) - rank(b) || g(a, b));                         // stabil: Kapitelreihenfolge bleibt
     const w = c => ({ nicht: 0, wdh: 1 })[status(prog[c.id])] ?? 2;
-    due.sort((a, b) => w(a) - w(b) || (prog[a.id].d < prog[b.id].d ? -1 : 1));
+    const tag = c => prog[c.id].d;
+    due.sort((a, b) => w(a) - w(b) || (tag(a) < tag(b) ? -1 : tag(a) > tag(b) ? 1 : g(a, b)));
     const neu = fresh.slice(0, Math.max(0, quota - firstToday));
     const rest = fresh.length - neu.length;
     return { due, neu, fresh, quota, auto, left, firstToday, tomorrow: tomorrow + Math.min(rest, quota),
@@ -652,7 +656,7 @@ const K = (() => {
     const id = v => typeof v === 'string' && /^[\w-]{1,80}$/.test(v), str = v => typeof v === 'string' ? v : '', num = v => Number.isFinite(v) ? v : 0;
     const faecher = d.faecher.filter(f => id(f?.id) && str(f.name)).map(f => ({ id: f.id, name: f.name, exam: /^\d{4}-\d\d-\d\d$/.test(f.exam) ? f.exam : '', o: num(f.o), ...(exams(f.klausuren) ? { klausuren: exams(f.klausuren) } : {}) }));
     const kapitel = d.kapitel.filter(k => id(k?.id) && faecher.some(f => f.id === k.fach) && str(k.name)).map(k => ({ id: k.id, fach: k.fach, name: k.name, level: 'ABC'.includes(str(k.level)) ? str(k.level) : '', color: str(k.color), o: num(k.o),
-      cards: Object.fromEntries(Object.entries(k.cards || {}).filter(([i, c]) => id(i) && str(c?.q) && str(c?.a)).map(([i, c]) => [i, core({ q: c.q, a: c.a, w: Array.isArray(c.w) ? c.w.filter(str) : null, b: bild(c.b) }, num(c.o))])) }));
+      cards: Object.fromEntries(Object.entries(k.cards || {}).filter(([i, c]) => id(i) && str(c?.q) && str(c?.a)).map(([i, c]) => [i, core({ q: c.q, a: c.a, w: Array.isArray(c.w) ? c.w.filter(str) : null, b: bild(c.b), g: c.g }, num(c.o))])) }));
     const per = Object.fromEntries(Object.entries(d.set?.perDay || {}).filter(([i, v]) => id(i) && v > 0 && v <= 200).map(([i, v]) => [i, Math.round(v)]));
     return faecher.length ? { t: Math.min(num(d.t), now), faecher, kapitel, set: { steps: d.set?.steps !== false, perDay: per, fach: str(d.set?.fach) } } : null;
   }
@@ -695,7 +699,7 @@ const K = (() => {
     return { karten: out.slice(0, n), kaps: Object.values(st).filter(k => k.w && k.g >= 3).sort((a, b) => b.w / b.g - a.w / a.g || b.w - a.w), gelernt };
   }
 
-  const core = (c, o) => ({ q: c.q, a: c.a, o, ...(c.w?.length ? { w: c.w } : {}), ...(c.b ? { b: c.b } : {}) });   // was von einer Karte gespeichert wird
+  const core = (c, o) => ({ q: c.q, a: c.a, o, ...(c.w?.length ? { w: c.w } : {}), ...(c.b ? { b: c.b } : {}), ...(c.g === 1 || c.g === -1 ? { g: c.g } : {}) });   // was von einer Karte gespeichert wird; g: 1 Kern, -1 Rand
   const norm = s => s.toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
   // Blöcke -> [{name, level, color, cards:[{q,a}]}]
   function chapters(blocks) {
@@ -739,7 +743,7 @@ const K = (() => {
         const id = hit ? hit.id : newId(); used.add(id);
         st[!hit ? 'neu' : hit.a === c.a ? 'gleich' : 'geändert']++;
         if (hit?.w && hit.a !== c.a) lost++;                     // zur neuen Antwort könnten die alten Falschantworten passen
-        cards[id] = core({ q: c.q, a: c.a, w: hit?.a === c.a ? hit.w : null, b: hit?.b }, o);
+        cards[id] = core({ q: c.q, a: c.a, w: hit?.a === c.a ? hit.w : null, b: hit?.b, g: hit?.g }, o);
       });
       return { id: ex?.id || newId(), name: p.name, level: p.level === null ? '' : p.level || ex?.level || '', color: ex?.color || p.color || PALETTE[(existing.length + i) % PALETTE.length], o: ex?.o ?? existing.length + i, cards };
     });
@@ -1078,13 +1082,14 @@ function fachDialog() {
 const cell = p => { const s = K.status(p); return `<i class="z ${s === 'nicht' || s === 'wdh' ? s : s === 'neu' ? '' : 'h' + Math.min(3, p.h)}"></i>`; };
 const chosen = () => {
   const list = kaps().filter(k => !sel.size || sel.has(k.id)).flatMap(cardsOf), p = P();
-  return list.filter(c => was === 'alle' || (was === 'unsicher' ? unsure(c) : was === 'neu' ? !p[c.id]?.n : was === 'skizze' ? !!c.b?.z : !!p[c.id]?.n));
+  return list.filter(c => was === 'alle' || (was === 'unsicher' ? unsure(c) : was === 'neu' ? !p[c.id]?.n : was === 'skizze' ? !!c.b?.z : was === 'kern' ? c.g === 1 : !!p[c.id]?.n));
 };
 function start() {
   const f = fach(), ks = kaps(), list = all(), p = P(), pn = planNow(), n = pn.due.length + pn.neu.length;
   const sitzt = c => K.status(p[c.id]) === 'sitzt';
   const levels = ['A', 'B', 'C'].filter(l => list.some(c => c.level === l));
   const rows = (levels.length ? levels.map(l => ['Stufe ' + l, list.filter(c => c.level === l)]) : [['Alle Karten', list]]);
+  const kern = list.filter(c => c.g === 1); if (kern.length) rows.unshift(['Kernkarten', kern]);
   const left = pn.left;
   const h1 = left === null ? esc(f.name) : left > 1 ? `Noch ${left} Tage bis ${esc(f.name)}` : left === 1 ? `Morgen ist ${esc(f.name)}` : left === 0 ? `Heute ist ${esc(f.name)}. Viel Erfolg!` : esc(f.name);
   const teile = [pn.neu.length && pl(pn.neu.length, 'neue Karte', 'neue Karten'), pn.due.length && pl(pn.due.length, 'Karte', 'Karten') + ' zum Wiederholen'].filter(Boolean).join(' und ');
@@ -1108,7 +1113,7 @@ function start() {
     <div class="erkl"><span>Jedes Kästchen ist eine Karte:</span><span><i class="z"></i>neu</span><span><i class="z nicht"></i>kann ich gar nicht</span><span><i class="z wdh"></i>wiederholen</span><span><i class="z h1"></i><i class="z h2"></i>ein, zwei Haken</span><span><i class="z h3"></i>drei Haken, sitzt</span></div>
   </div></section>
   <div class="start"><div class="wrap"><div class="was" id="wahl"></div>
-    <label><span class="sr">Welche Karten</span><select id="was"><option value="alle">alle Karten</option><option value="unsicher">nur unsichere</option><option value="gesehen">nur schon gelernte</option><option value="neu">nur neue</option>${list.some(c => c.b?.z) ? '<option value="skizze">nur Skizzen</option>' : ''}</select></label>
+    <label><span class="sr">Welche Karten</span><select id="was"><option value="alle">alle Karten</option>${kern.length ? '<option value="kern">nur Kernkarten</option>' : ''}<option value="unsicher">nur unsichere</option><option value="gesehen">nur schon gelernte</option><option value="neu">nur neue</option>${list.some(c => c.b?.z) ? '<option value="skizze">nur Skizzen</option>' : ''}</select></label>
     <div class="modi"><button class="btn" data-m="karten">Karten</button><button class="btn" data-m="quiz">Quiz</button><button class="btn" data-m="paare">Zuordnen</button><button class="btn" data-m="klausur">Klausur</button><button class="btn" data-m="hoeren">Anhören</button></div></div></div>`;
   agZeigen();
   $('#was').value = was; if (!$('#was').value) { was = 'alle'; $('#was').value = was; } $('#was').onchange = e => { was = e.target.value; wahl(); };
@@ -1168,7 +1173,8 @@ function quit() { merk(); hoerStopp(); S = null; route(); scrollTo(0, 0); }
 const card = id => all().find(c => c.id === id);
 const tint = k => document.body.style.setProperty('--c', col(k?.color));
 const leiste = (done, total, undo) => `<div class="leiste"><button id="quit" aria-label="Runde beenden">${ICON.x}</button><div class="bar"><i style="width:${100 * done / total}%"></i></div><span class="nr">${done} / ${total}</span>${undo === undefined ? '' : `<button id="undo" aria-label="Letzte Bewertung zurücknehmen" ${undo ? '' : 'disabled'}>${ICON.back}</button>`}</div>`;
-const kapn = k => { const s = split(k.name); return `<p class="kapn">${esc([s.nr, s.t].filter(Boolean).join(': '))}</p>`; };
+const wicht = c => c?.g === 1 ? '<span class="kern">Kern</span>' : c?.g === -1 ? '<span class="kern rand">Rand</span>' : '';
+const kapn = (k, c) => { const s = split(k.name); return `<p class="kapn">${esc([s.nr, s.t].filter(Boolean).join(': '))}${wicht(c)}</p>`; };
 
 function draw() {
   if (S.end) return ende();
@@ -1180,7 +1186,7 @@ function drawCard() {
   const k = kapOf(c.kap), st = K.steps(c.a, c.q), one = !set.steps, rev = one && S.rev ? st.length : S.rev, open = rev >= st.length;
   tint(k);
   const p = P()[c.id], h = p?.h || 0;
-  main.innerHTML = `<section class="lern">${leiste(S.done, S.total, S.hist.length > 0)}${kapn(k)}
+  main.innerHTML = `<section class="lern">${leiste(S.done, S.total, S.hist.length > 0)}${kapn(k, c)}
     <div class="stapel"><article class="karte"><h1 tabindex="-1" id="q">${esc(c.q)}</h1>${c.b?.z && !rev ? '<p class="zeichne">Nimm ein Blatt und zeichne zuerst selbst. Deck dann Schritt für Schritt auf und vergleiche.</p>' : ''}
       ${rev ? bildVon(c, rev, st.length) : ''}${rev ? `<ol class="steps" aria-live="polite">${st.map((s, i) => i < rev ? `<li class="${i === rev - 1 || one ? 'neu' : ''}"><span class="m">${s.n || ICON.ok}</span><span>${esc(s.t)}</span></li>` : '<li class="zu" aria-hidden="true"><span class="m"></span><i></i></li>').join('')}</ol>` : ''}</article></div>
     <div class="unten">${open ? `<div class="note"><button class="n" data-r="n">Kann ich gar nicht<small>kommt gleich wieder</small></button><button class="w" data-r="w">Wiederholen<small>kommt später nochmal</small></button><button class="k" data-r="k">Kann ich<small>${hakenText(p)}</small></button></div>`
@@ -1552,7 +1558,7 @@ function liste() {
   const t = find.t.trim().toLowerCase(), p = P(), T = { neu: 'neu', nicht: 'kann ich gar nicht', wdh: 'wiederholen', weg: 'auf dem Weg', sitzt: 'sitzt' };
   const h = kaps().filter(k => !find.k || k.id === find.k).map(k => {
     const cs = cardsOf(k).filter(c => !t || (c.q + ' ' + c.a).toLowerCase().includes(t)); if (!cs.length && (t || !edit)) return '';
-    return `<section class="gruppe" style="--c:${col(k.color)}"><h2>${esc(k.name)}<small>${k.level ? 'Stufe ' + esc(k.level) + ' · ' : ''}${karten(cs.length)}</small></h2><ul>${cs.map(c => `<li><span title="${T[K.status(p[c.id])]}">${cell(p[c.id])}<span class="sr">${T[K.status(p[c.id])]}</span></span><b>${esc(c.q)}</b><div class="a"><p>${esc(c.a).replace(/\n/g, '<br>')}</p>${c.b ? `<details><summary>Skizze ansehen</summary>${K.skizze(c.b, 99)}</details>` : ''}${find.w ? c.w ? `<ul class="falsch-l" aria-label="Falsche Antworten im Quiz">${c.w.map(t => `<li>${ICON.x}<span>${esc(t)}</span></li>`).join('')}</ul>` : '<p class="hilfe">Falsche Antworten kommen von anderen Karten.</p>' : ''}</div>${edit ? `<button class="link" data-e="${esc(c.id)}" aria-label="Bearbeiten: ${esc(c.q)}">Bearbeiten</button>` : ''}</li>`).join('')}</ul></section>`;
+    return `<section class="gruppe" style="--c:${col(k.color)}"><h2>${esc(k.name)}<small>${k.level ? 'Stufe ' + esc(k.level) + ' · ' : ''}${karten(cs.length)}</small></h2><ul>${cs.map(c => `<li><span title="${T[K.status(p[c.id])]}">${cell(p[c.id])}<span class="sr">${T[K.status(p[c.id])]}</span></span><b>${esc(c.q)}${wicht(c)}</b><div class="a"><p>${esc(c.a).replace(/\n/g, '<br>')}</p>${c.b ? `<details><summary>Skizze ansehen</summary>${K.skizze(c.b, 99)}</details>` : ''}${find.w ? c.w ? `<ul class="falsch-l" aria-label="Falsche Antworten im Quiz">${c.w.map(t => `<li>${ICON.x}<span>${esc(t)}</span></li>`).join('')}</ul>` : '<p class="hilfe">Falsche Antworten kommen von anderen Karten.</p>' : ''}</div>${edit ? `<button class="link" data-e="${esc(c.id)}" aria-label="Bearbeiten: ${esc(c.q)}">Bearbeiten</button>` : ''}</li>`).join('')}</ul></section>`;
   }).join('');
   $('#liste').innerHTML = h || `<p class="hin">Keine Karte gefunden.</p>`;
   main.querySelectorAll('[data-e]').forEach(b => b.onclick = () => cardDialog(b.dataset.e));
@@ -1561,8 +1567,8 @@ const bodyOf = k => { const { id, ...d } = structuredClone(k); return d; };
 function cardDialog(id) {
   const c = id && card(id), ks = kaps();
   if (!ks.length) { location.hash = '#import'; return; }
-  dlg.innerHTML = `<form method="dialog"><h2>${id ? 'Karte bearbeiten' : 'Neue Karte'}</h2><label>Kapitel<select class="feld" id="c-k">${ks.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}<option value="+">Neues Kapitel …</option></select></label><label id="c-nl" hidden>Name des neuen Kapitels<input class="feld" id="c-n" maxlength="90"></label><label>Frage<textarea class="feld" id="c-q" style="min-height:70px" required></textarea></label><label>Antwort<textarea class="feld" id="c-a" required></textarea></label><fieldset><legend>Falsche Antworten im Quiz</legend><p>Leere Felder füllt das Quiz mit Antworten anderer Karten. Prüfe die drei, wenn du die richtige Antwort änderst.</p>${[0, 1, 2].map(i => `<textarea class="feld" id="c-w${i}" aria-label="Falsche Antwort ${i + 1}" rows="3"></textarea>`).join('')}</fieldset><p id="c-err" role="alert" hidden class="hin"></p><div class="row"><button class="btn" value="ok">Speichern</button><button class="btn leise" value="" formnovalidate>Abbrechen</button>${id ? '<button type="button" class="link" id="c-del">Karte löschen</button>' : ''}</div></form>`;
-  $('#c-k').value = c?.kap || find.k || ks[0].id; $('#c-q').value = c?.q || ''; $('#c-a').value = c?.a || ''; [0, 1, 2].forEach(i => { $('#c-w' + i).value = c?.w?.[i] || ''; });
+  dlg.innerHTML = `<form method="dialog"><h2>${id ? 'Karte bearbeiten' : 'Neue Karte'}</h2><label>Kapitel<select class="feld" id="c-k">${ks.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}<option value="+">Neues Kapitel …</option></select></label><label id="c-nl" hidden>Name des neuen Kapitels<input class="feld" id="c-n" maxlength="90"></label><label>Frage<textarea class="feld" id="c-q" style="min-height:70px" required></textarea></label><label>Antwort<textarea class="feld" id="c-a" required></textarea></label><label>Gewicht<select class="feld" id="c-g"><option value="1">Kern: kommt in der Stufe zuerst</option><option value="0">normal</option><option value="-1">Rand: kommt in der Stufe zuletzt</option></select></label><fieldset><legend>Falsche Antworten im Quiz</legend><p>Leere Felder füllt das Quiz mit Antworten anderer Karten. Prüfe die drei, wenn du die richtige Antwort änderst.</p>${[0, 1, 2].map(i => `<textarea class="feld" id="c-w${i}" aria-label="Falsche Antwort ${i + 1}" rows="3"></textarea>`).join('')}</fieldset><p id="c-err" role="alert" hidden class="hin"></p><div class="row"><button class="btn" value="ok">Speichern</button><button class="btn leise" value="" formnovalidate>Abbrechen</button>${id ? '<button type="button" class="link" id="c-del">Karte löschen</button>' : ''}</div></form>`;
+  $('#c-k').value = c?.kap || find.k || ks[0].id; $('#c-q').value = c?.q || ''; $('#c-a').value = c?.a || ''; $('#c-g').value = c?.g || 0; [0, 1, 2].forEach(i => { $('#c-w' + i).value = c?.w?.[i] || ''; });
   $('#c-k').onchange = e => { $('#c-nl').hidden = e.target.value !== '+'; };
   $('#c-del')?.addEventListener('click', async e => {
     if (e.target.dataset.sure) { const k = bodyOf(kapOf(c.kap)); delete k.cards[id]; dlg.close(''); if (Object.keys(k.cards).length) await put('kapitel/' + c.kap, k); else await db.doc('kapitel/' + c.kap).delete().catch(() => note('Die Karte konnte nicht gelöscht werden.')); }
@@ -1575,7 +1581,7 @@ function cardDialog(id) {
     if (kid === '+') { kid = uidNew(); k = { fach: fach().id, name: $('#c-n').value.trim() || 'Neues Kapitel', level: '', color: K.PALETTE[ks.length % 12], o: ks.length, cards: {} }; }
     else k = bodyOf(kapOf(kid));
     const o = c && c.kap === kid ? c.o : Math.max(-1, ...Object.values(k.cards || {}).map(x => x.o)) + 1;
-    (k.cards ||= {})[nid] = K.core({ q, a, w: [0, 1, 2].map(i => $('#c-w' + i).value.trim()).filter(t => t && t !== a), b: c?.b }, o);
+    (k.cards ||= {})[nid] = K.core({ q, a, w: [0, 1, 2].map(i => $('#c-w' + i).value.trim()).filter(t => t && t !== a), b: c?.b, g: +$('#c-g').value }, o);
     if (await put('kapitel/' + kid, k) && c && c.kap !== kid) { const old = bodyOf(kapOf(c.kap)); delete old.cards[id]; await put('kapitel/' + c.kap, old); }
   };
   dlg.returnValue = ''; dlg.showModal();
